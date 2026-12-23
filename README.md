@@ -28,19 +28,20 @@
 
 ```mermaid
 flowchart LR
-    subgraph MCU["STM32F427 · 智能层"]
-        CAL[标定<br/>偏置/增益/零点] --> MAP[参数地图<br/>R T L I psi]
-        MAP --> ADPT[增益调度/自适应<br/>在线写 Kp Ki]
-        SV[自验证扫频<br/>+ DFT] --> REP[误差预算<br/>+ 自动报告]
+    subgraph MCU["STM32F427 智能层"]
+        CAL["标定: 偏置/增益/零点"] --> MAP["参数地图: R T L I psi"]
+        MAP --> ADPT["增益调度/自适应: 在线写 Kp Ki"]
+        SV["自验证: 扫频加DFT"] --> REP["误差预算与自动报告"]
     end
-    subgraph FPGA["GW2A-18 · 硬实时层"]
-        ADC[AD7606 接口] --> FOC[Clarke/Park<br/>电流 PI<br/>反 Park/SVPWM]
-        FOC --> PWM[互补 PWM + 死区<br/>逐周期过流保护]
+    subgraph FPGA["GW2A-18 硬实时层"]
+        ADC["AD7606 接口"] --> FOC["Clarke/Park, 电流PI, 反Park/SVPWM"]
+        FOC --> PWM["互补PWM加死区, 逐周期过流保护"]
     end
-    ADPT <-->|SPI/UART<br/>Kp/Ki/id*/iq*/psi| FOC
-    PWM --> MOT[PMSM + 磁编码器]
+    ADPT -->|"SPI/UART: Kp Ki id iq psi"| FOC
+    FOC -->|"遥测与故障状态"| ADPT
+    PWM --> MOT["PMSM 加磁编码器"]
     MOT --> ADC
-    ADC -.采样值/延迟计数.-> SV
+    ADC -->|"采样值与延迟计数"| SV
 ```
 
 ---
