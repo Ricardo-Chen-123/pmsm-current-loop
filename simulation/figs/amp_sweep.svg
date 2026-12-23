@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="540" viewBox="0 0 940 540" font-family="Microsoft YaHei, Segoe UI, Arial, sans-serif">
+<rect width="940" height="540" fill="#ffffff"/>
+<text x="86" y="30" font-size="19" font-weight="700" fill="#111827">−3 dB 带宽估计误差 vs 注入幅值（ADC 12 bit + PWM 12 bit 量化）</text>
+<text x="86" y="50" font-size="12.5" fill="#6b7280">右轴蓝点 = 1 个相位实现；红点 = 超出 ±5 % 门限；折线 = 5 个相位（0–1.6 rad）均值 · 理想带宽 433.4 Hz</text>
+<rect x="86" y="141.3" width="554" height="28.6" fill="#dcfce7" opacity="0.75"/>
+<line x1="86" y1="141.3" x2="640" y2="141.3" stroke="#16a34a" stroke-width="1" stroke-dasharray="5 3"/>
+<line x1="86" y1="169.9" x2="640" y2="169.9" stroke="#16a34a" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="636" y="136.3" font-size="10.5" fill="#15803d" text-anchor="end">±5 %</text>
+<line x1="86" y1="442.0" x2="640" y2="442.0" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="446.0" font-size="11.5" fill="#4b5563" text-anchor="end">-100</text>
+<line x1="86" y1="384.7" x2="640" y2="384.7" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="388.7" font-size="11.5" fill="#4b5563" text-anchor="end">-80</text>
+<line x1="86" y1="327.4" x2="640" y2="327.4" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="331.4" font-size="11.5" fill="#4b5563" text-anchor="end">-60</text>
+<line x1="86" y1="270.2" x2="640" y2="270.2" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="274.2" font-size="11.5" fill="#4b5563" text-anchor="end">-40</text>
+<line x1="86" y1="212.9" x2="640" y2="212.9" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="216.9" font-size="11.5" fill="#4b5563" text-anchor="end">-20</text>
+<line x1="86" y1="155.6" x2="640" y2="155.6" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="159.6" font-size="11.5" fill="#4b5563" text-anchor="end">0</text>
+<line x1="86" y1="98.3" x2="640" y2="98.3" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="102.3" font-size="11.5" fill="#4b5563" text-anchor="end">20</text>
+<line x1="106.2" y1="84" x2="106.2" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="106.2" y1="442" x2="106.2" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="106.2" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.004</text>
+<line x1="148.7" y1="84" x2="148.7" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="148.7" y1="442" x2="148.7" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="148.7" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.006</text>
+<line x1="202.3" y1="84" x2="202.3" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="202.3" y1="442" x2="202.3" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="202.3" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.01</text>
+<line x1="274.9" y1="84" x2="274.9" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="274.9" y1="442" x2="274.9" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="274.9" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.02</text>
+<line x1="371.0" y1="84" x2="371.0" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="371.0" y1="442" x2="371.0" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="371.0" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.05</text>
+<line x1="443.7" y1="84" x2="443.7" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="443.7" y1="442" x2="443.7" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="443.7" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.1</text>
+<line x1="516.4" y1="84" x2="516.4" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="516.4" y1="442" x2="516.4" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="516.4" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.2</text>
+<line x1="612.5" y1="84" x2="612.5" y2="442" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="612.5" y1="442" x2="612.5" y2="447" stroke="#9ca3af" stroke-width="1"/>
+<text x="612.5" y="462" font-size="11.5" fill="#4b5563" text-anchor="middle">0.5</text>
+<line x1="86" y1="84" x2="86" y2="442" stroke="#374151" stroke-width="1.4"/>
+<line x1="86" y1="442" x2="640" y2="442" stroke="#374151" stroke-width="1.4"/>
+<line x1="86" y1="155.6" x2="640" y2="155.6" stroke="#6b7280" stroke-width="1.2"/>
+<text x="363.0" y="524" font-size="12.5" fill="#374151" text-anchor="middle">注入幅值 A (A，对数刻度)</text>
+<text x="24" y="263.0" font-size="12.5" fill="#374151" text-anchor="middle" transform="rotate(-90 24 263.0)">带宽估计误差 (%)</text>
+<line x1="146.2" y1="84" x2="146.2" y2="442" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="151.2" y="98" font-size="11" fill="#dc2626">1 LSB = 5.86 mA</text>
+<line x1="371.0" y1="84" x2="371.0" y2="442" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="376.0" y="98" font-size="11" fill="#2563eb">0.05 A = 8.5 LSB</text>
+<circle cx="106.2" cy="174.9" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="106.2" cy="176.9" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="106.2" cy="187.6" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="106.2" cy="171.2" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="106.2" cy="173.1" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="129.6" cy="151.1" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="129.6" cy="162.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="129.6" cy="152.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="129.6" cy="152.7" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="129.6" cy="154.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="148.7" cy="395.2" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="148.7" cy="406.2" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="148.7" cy="217.3" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="148.7" cy="249.3" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="148.7" cy="252.6" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="164.9" cy="176.5" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="164.9" cy="181.9" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="164.9" cy="176.2" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="164.9" cy="180.7" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="164.9" cy="188.1" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="178.9" cy="159.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="178.9" cy="154.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="178.9" cy="153.1" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="178.9" cy="165.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="178.9" cy="145.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="191.2" cy="144.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="191.2" cy="134.5" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="191.2" cy="146.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="191.2" cy="129.1" r="2.7" fill="#dc2626" opacity="0.55"/>
+<circle cx="191.2" cy="142.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="202.3" cy="154.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="202.3" cy="164.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="202.3" cy="158.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="202.3" cy="158.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="202.3" cy="165.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="221.4" cy="147.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="221.4" cy="146.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="221.4" cy="151.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="221.4" cy="147.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="221.4" cy="149.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="244.8" cy="157.3" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="244.8" cy="156.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="244.8" cy="156.1" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="244.8" cy="157.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="244.8" cy="158.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="274.9" cy="151.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="274.9" cy="148.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="274.9" cy="151.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="274.9" cy="152.7" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="274.9" cy="150.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="317.5" cy="154.1" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="317.5" cy="154.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="317.5" cy="153.3" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="317.5" cy="154.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="317.5" cy="153.3" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="347.6" cy="158.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="347.6" cy="157.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="347.6" cy="156.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="347.6" cy="158.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="347.6" cy="156.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="371.0" cy="156.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="371.0" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="371.0" cy="154.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="371.0" cy="154.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="371.0" cy="153.8" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="413.5" cy="155.3" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="413.5" cy="155.2" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="413.5" cy="154.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="413.5" cy="153.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="413.5" cy="154.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="443.7" cy="154.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="443.7" cy="154.9" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="443.7" cy="155.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="443.7" cy="155.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="443.7" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="486.2" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="486.2" cy="156.1" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="486.2" cy="155.3" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="486.2" cy="156.0" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="486.2" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="516.4" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="516.4" cy="155.7" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="516.4" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="516.4" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="516.4" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="558.9" cy="155.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="558.9" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="558.9" cy="155.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="558.9" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="558.9" cy="155.4" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="612.5" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="612.5" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="612.5" cy="155.6" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="612.5" cy="155.7" r="2.7" fill="#2563eb" opacity="0.55"/>
+<circle cx="612.5" cy="155.5" r="2.7" fill="#2563eb" opacity="0.55"/>
+<path d="M106.2,176.7 L129.6,154.7 L148.7,304.1 L164.9,180.7 L178.9,155.8 L191.2,139.2 L202.3,160.2 L221.4,148.5 L244.8,157.1 L274.9,151.0 L317.5,153.8 L347.6,157.4 L371.0,154.9 L413.5,154.8 L443.7,155.2 L486.2,155.7 L516.4,155.6 L558.9,155.5 L612.5,155.6" fill="none" stroke="#111827" stroke-width="1.6" opacity="0.85"/>
+<rect x="660" y="66" width="266" height="392" rx="8" fill="#fafafa" stroke="#e5e7eb"/>
+<text x="668" y="86" font-size="12.5" font-weight="700" fill="#374151">结论（误差预算·量化项）</text>
+<text x="668" y="110" font-size="11.5" fill="#374151">· 12 bit ADC：±12 A，LSB 5.86 mA</text>
+<text x="668" y="130" font-size="11.5" fill="#374151">· 12 bit PWM：±12 V，LSB 5.86 mV</text>
+<text x="668" y="150" font-size="11.5" fill="#374151">· 19 档幅值 × 5 个初相</text>
+<text x="668" y="179" font-size="11.5" fill="#374151">A ≥ 0.05 A（≥8.5 LSB）：</text>
+<text x="668" y="199" font-size="11.5" fill="#374151">   |误差| ≤ 0.6 %，均值 +0.2 %</text>
+<text x="668" y="219" font-size="11.5" fill="#374151">A = 0.02–0.04 A（3.4–6.8 LSB）：</text>
+<text x="668" y="239" font-size="11.5" fill="#374151">   |误差| ≤ 1.6 %</text>
+<text x="668" y="259" font-size="11.5" fill="#374151">A ≈ 1–2 LSB（0.006–0.012 A）：</text>
+<text x="668" y="279" font-size="11.5" fill="#374151">   量化极限环出现，散点 ±3–9 %，</text>
+<text x="668" y="299" font-size="11.5" fill="#374151">   个别实测点锁到假穿越（−80 % 级）</text>
+<text x="668" y="319" font-size="11.5" fill="#374151">A ≲ 0.7 LSB：量化把基波压歪，−7 %</text>
+<text x="668" y="348" font-size="11.5" fill="#374151">建议：A ≥ 10 LSB ≈ 0.06 A 起扫</text>
+<text x="668" y="368" font-size="11.5" fill="#374151">（此时量化项 &lt; 0.3 %，置信区间</text>
+<text x="668" y="388" font-size="11.5" fill="#374151">   由网格/泄漏项主导）</text>
+</svg>

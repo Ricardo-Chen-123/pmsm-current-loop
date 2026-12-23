@@ -1,0 +1,23 @@
+# build outputs
+mdk/Objects/
+mdk/DebugConfig/
+mdk/*.uvguix.*
+mdk/*.map
+mdk/*.lst
+*.axf
+*.hex
+*.build_log.htm
+*.lnp
+*.dep
+build.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# python
+__pycache__/
+*.pyc
+_sweep_tmp.json
