@@ -1,6 +1,6 @@
 # mcu/ — STM32F427 裸机 SPL 工程（电流环载体）
 
-派生自本人自写的麦轮底盘工程（[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)），**已把社团底库全部剥掉**，只保留 ST 官方 StdPeriph 库和自写应用代码；现在是独立可编译的空工程骨架，用于后续加入三相 PWM / ADC / 电流环。
+派生自本人自写的麦轮底盘工程（[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)），**已把 RoboVigor 战队的底库全部剥掉**，只保留 ST 官方 StdPeriph 库和自写应用代码；现在是独立可编译的空工程骨架，用于后续加入三相 PWM / ADC / 电流环。
 
 - 芯片：STM32F427II，IROM 2 MB @0x08000000，IRAM 192 KB + CCM 64 KB
 - 外部晶振 12 MHz（`HSE_VALUE = 12000000`）
