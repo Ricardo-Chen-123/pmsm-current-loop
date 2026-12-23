@@ -26,23 +26,9 @@
 | 执行器 | 带磁编码器的云台电机 + 带电流采样的三相功率级 | 被控对象 |
 | 黑盒基准 | C620 电调 + M3508 | 对照 |
 
-```mermaid
-flowchart LR
-    subgraph MCU["STM32F427 智能层"]
-        CAL["标定: 偏置/增益/零点"] --> MAP["参数地图: R T L I psi"]
-        MAP --> ADPT["增益调度/自适应: 在线写 Kp Ki"]
-        SV["自验证: 扫频加DFT"] --> REP["误差预算与自动报告"]
-    end
-    subgraph FPGA["GW2A-18 硬实时层"]
-        ADC["AD7606 接口"] --> FOC["Clarke/Park, 电流PI, 反Park/SVPWM"]
-        FOC --> PWM["互补PWM加死区, 逐周期过流保护"]
-    end
-    ADPT -->|"SPI/UART: Kp Ki id iq psi"| FOC
-    FOC -->|"遥测与故障状态"| ADPT
-    PWM --> MOT["PMSM 加磁编码器"]
-    MOT --> ADC
-    ADC -->|"采样值与延迟计数"| SV
-```
+<p align="center">
+  <img src="docs/architecture.png" alt="系统架构：STM32F427 智能层 + GW2A-18 硬实时层" width="920">
+</p>
 
 ---
 
