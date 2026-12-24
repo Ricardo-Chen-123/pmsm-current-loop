@@ -99,6 +99,7 @@ void CAN_Send_4(CAN_TypeDef *CANx, uint32_t id, int16_t c0, int16_t c1, int16_t 
 
 volatile int16_t motor_rpm[4];
 volatile int16_t motor_cur[4];
+volatile uint16_t motor_angle[4];   /* C620 回传转子机械角 0~8191 */
 
 void CAN1_RX0_IRQHandler(void)
 {
@@ -108,6 +109,7 @@ void CAN1_RX0_IRQHandler(void)
 
 	if (rx.StdId >= 0x201 && rx.StdId <= 0x204) {
 		uint8_t idx = (uint8_t)(rx.StdId - 0x201);
+		motor_angle[idx] = (uint16_t)((((uint16_t)rx.Data[0] << 8) | rx.Data[1]) & 0x1FFF); /* 0~8191 机械角 */
 		motor_rpm[idx] = (int16_t)((rx.Data[2] << 8) | rx.Data[3]);   /* 大端 rpm */
 		motor_cur[idx] = (int16_t)((rx.Data[4] << 8) | rx.Data[5]);
 	}
