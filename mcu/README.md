@@ -5,7 +5,7 @@
 - 芯片：STM32F427II，IROM 2 MB @0x08000000，IRAM 192 KB + CCM 64 KB
 - 外部晶振 12 MHz（`HSE_VALUE = 12000000`）
 - 工具链：Keil MDK + ARMCC V5.06u6（AC5），C99
-- 构建：`UV4.exe -j0 -b mdk\infantry.uvprojx -o build.log` → **0 Error(s), 0 Warning(s)**（Code 2576 B）
+- 构建：`UV4.exe -j0 -b mdk\pmsm_current_loop.uvprojx -o build.log` → **0 Error(s), 0 Warning(s)**（Code 2576 B）
 
 ## 目录
 
@@ -13,7 +13,7 @@
 core/           startup_stm32f427xx.s + CMSIS core 头
 device/         ST 官方 StdPeriph 驱动（43 个外设 inc/src）
 user/common/    stm32f4xx.h / stm32f4xx_conf.h / system_stm32f4xx.c / macro.h / interrupt.h
-user/infantry/  单电机电流环底座：main / uart / Tick / PID / CAN / interrupt（+ README）
+user/current_loop/  单电机电流环底座：main / uart / Tick / PID / CAN / interrupt（+ README）
 mdk/            Keil 工程（已去掉底库分组与底盘文件）
 ```
 
