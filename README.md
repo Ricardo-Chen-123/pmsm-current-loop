@@ -46,7 +46,7 @@
 | 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
 | 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
 | 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
-| 10 | 上位机（串口波形 / 记录 / 命令下发，网页版零安装） | [`host/`](host/) | 🚧 v0 完成（Web Serial + 演示模式 + CSV 导出），待与板端协议联调 |
+| 10 | 上位机（Windows 桌面 exe：串口波形 / 记录 / 命令下发） | [`host/`](host/) | 🚧 v0 完成（PySide6 单文件 exe 约 36 MB，免安装；演示模式 + CSV 导出），待与板端协议联调 |
 
 ---
 
@@ -100,7 +100,7 @@ simulation/            Simulink 模型 + 纯 Python 复算脚本 + 结果 + 图 
   figs/                Bode、PM vs k、各项扫频/失配/延迟截图
   notes/               Level1_实验记录_2026-12-23.md
 mcu/                   STM32F427 裸机 SPL 工程（Keil AC5，0 Error 0 Warning）
-host/                  网页版上位机（单文件 index.html，Edge/Chrome Web Serial，无依赖）
+host/                  桌面上位机（PySide6 单文件 exe，pyserial 直连串口，源码 + 构建脚本）
 fpga/                  GW2A-18 工程（计划中）
 hardware/              功率级 / AD7606 / 电机 / 测量（计划中）
 ```
@@ -115,7 +115,7 @@ python simulation/scripts/sweep_dft.py              # d 轴扫频 + 整周期 DF
 
 仅依赖标准库（matplotlib 可选，SVG 图由脚本直接输出）。
 
-上位机无需安装：双击 `host/index.html`（Edge/Chrome）→ 点「演示模式」可离线看内置阶跃响应；接线后点「连接串口」直连 USART2。协议与命令见 [`host/README.md`](host/README.md)。
+上位机（Windows）：从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe` 双击运行 → 点「演示模式」可离线看内置阶跃响应；接线后选 COM 口点「连接串口」。协议、接线与源码见 [`host/README.md`](host/README.md)。
 
 Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave Frequency 单位为 rad/s）。
 
