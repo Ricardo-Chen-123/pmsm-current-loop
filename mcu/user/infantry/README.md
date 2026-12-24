@@ -1,7 +1,7 @@
 # mcu/ — STM32F427 单电机 PMSM 电流环裸机工程（ST StdPeriph）
 
-从自写的麦轮底盘工程派生，**已删掉底盘相关代码**（遥控器 DBUS、麦轮逆解、四路速度环、C620 CAN、调试 GPIO），
-只保留单电机电流环要用的最小底座：ST 官方 StdPeriph 库 + 串口调试 + 1 ms 时基 + PID 骨架。
+从自写的麦轮底盘工程派生，**已删掉底盘应用层**（遥控器 DBUS、麦轮逆解、四路速度环、调试 GPIO），
+保留单电机电流环要用的最小底座：ST 官方 StdPeriph 库 + 串口调试 + 1 ms 时基 + PID 骨架 + CAN（备用）。
 当前是可编译的空骨架（编译 0 Error / 0 Warning），电流环本体待写。
 
 ## 现有内容
@@ -13,13 +13,15 @@
 | `Tick.c/.h` | 1 ms SysTick 时基 `sys_ms`、`Tick_ms()` |
 | `PID.c/.h` | 增量式 PI(D) 骨架（速度环时期写法，电流环可能改成位置式 PI） |
 | `interrupt.c` | NMI / HardFault / MemManage / BusFault / UsageFault / DebugMon |
+| `CAN.c/.h` | 保留：CAN1（PD0/PD1，1 Mbps）初始化、4 路 8 字节发送 `CAN_Send_4()`、0x201~0x204 回传中断（`motor_rpm[4]`/`motor_cur[4]`，含 `CAN1_RX0_IRQHandler`）；暂未调用，作 C620 对照/上电调参备用 |
 | `mdk/infantry.uvprojx` | Keil 工程（AC5 V5.06u6，宏 `STM32F427_437xx,USE_STDPERIPH_DRIVER`） |
 
 ## 已删除的底盘代码
 
 `DBUS.c/.h`（遥控器）、`Chassis.c/.h`（麦轮逆解）、`Motor.c/.h`（4 路速度环 + CAN 0x200）、
-`CAN.c/.h`（4 路 C620 电流指令/回传）、`GPIO.c/.h`（按键 EXTI / LED）。
+`GPIO.c/.h`（按键 EXTI / LED）。
 另：RM 社团底库（`library/`、`driver/`、FreeRTOS、`handle.h`/`config.h`/`tasks.c` 等）本来就不在本工程。
+`CAN.c/.h` 保留未删（备用，后续 C620 黑盒对照或通过 CAN 下发参数时可直接用）。
 原版本见桌面 `RV培训/template` 或 GitHub `Ricardo-Chen-123/stm32-chassis-control`。
 
 ## 下一步（电流环）
