@@ -1,6 +1,6 @@
 # mcu/ — STM32F427 单电机 PMSM 电流环裸机工程（ST StdPeriph）
 
-从本人自写的麦轮底盘工程（[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)）派生：**已把 RoboVigor 战队的底库和底盘应用层全部删掉**，只留 ST 官方 StdPeriph 库 + 单电机电流环需要的底座（串口调试、1 ms 时基、PID 骨架，以及保留备用的 CAN 驱动）。现在是独立可编译的空骨架，电流环本体待写。
+从本人自写的麦轮底盘工程（[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)）派生：**已删掉 RoboVigor 战队底库和底盘应用层（遥控器 DBUS、麦轮逆解、四路速度环、调试 GPIO）**，只留 ST 官方 StdPeriph 库 + 单电机电流环需要的底座（串口调试、1 ms 时基、PID 骨架，以及保留备用的 CAN 驱动）。现在是独立可编译的空骨架，电流环本体待写。
 
 - 芯片：STM32F427II，IROM 2 MB @0x08000000，IRAM 192 KB + CCM 64 KB
 - 外部晶振 12 MHz（`HSE_VALUE = 12000000`）
