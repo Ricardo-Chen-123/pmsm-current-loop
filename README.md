@@ -46,6 +46,7 @@
 | 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
 | 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
 | 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
+| 10 | 上位机（串口波形 / 记录 / 命令下发，网页版零安装） | [`host/`](host/) | 🚧 v0 完成（Web Serial + 演示模式 + CSV 导出），待与板端协议联调 |
 
 ---
 
@@ -99,6 +100,7 @@ simulation/            Simulink 模型 + 纯 Python 复算脚本 + 结果 + 图 
   figs/                Bode、PM vs k、各项扫频/失配/延迟截图
   notes/               Level1_实验记录_2026-12-23.md
 mcu/                   STM32F427 裸机 SPL 工程（Keil AC5，0 Error 0 Warning）
+host/                  网页版上位机（单文件 index.html，Edge/Chrome Web Serial，无依赖）
 fpga/                  GW2A-18 工程（计划中）
 hardware/              功率级 / AD7606 / 电机 / 测量（计划中）
 ```
@@ -111,7 +113,11 @@ python simulation/scripts/pm_vs_k.py                # PM vs k 曲线 → results
 python simulation/scripts/sweep_dft.py              # d 轴扫频 + 整周期 DFT + 误差预算
 ```
 
-仅依赖标准库（matplotlib 可选，SVG 图由脚本直接输出）。Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave Frequency 单位为 rad/s）。
+仅依赖标准库（matplotlib 可选，SVG 图由脚本直接输出）。
+
+上位机无需安装：双击 `host/index.html`（Edge/Chrome）→ 点「演示模式」可离线看内置阶跃响应；接线后点「连接串口」直连 USART2。协议与命令见 [`host/README.md`](host/README.md)。
+
+Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave Frequency 单位为 rad/s）。
 
 ## 实测动机（来自底盘速度环的对照数据）
 
