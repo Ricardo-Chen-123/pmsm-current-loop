@@ -1,22 +1,25 @@
-# host/ — PMSM 电流环上位机（网页版，单文件）
+# host/ — PMSM 电流环上位机（Windows 桌面版）
 
-一个零安装的上位机：**双击 `index.html` 用 Edge / Chrome 打开即可**。
-通过 Web Serial 直连 STM32F427 的 USART2（USB-TTL，默认 115200 8N1），实时看波形、记数据、发命令；
-没有硬件时点「演示模式」看内置二阶欠阻尼阶跃响应。
+**下载即用**：从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe`（约 36 MB，Windows 10/11 x64，单文件、免安装、不需要 Python）。
+也可以直接用仓库源码运行：`python host/desktop/pmsm_host.py`。
 
-<p align="center"><img src="preview.png" alt="上位机演示模式预览" width="820"></p>
+<p align="center"><img src="preview.png" alt="桌面上位机演示模式预览" width="880"></p>
 
 ## 功能
 
 | 区域 | 功能 |
 |---|---|
-| 连接 | Web Serial 选串口、波特率 115200 ~ 2 Mbps；断开；连接状态指示 |
-| 通道 | 通道名按上报顺序配置（默认 `iq_ref,iq,id,ia,ib,vbus`），每通道勾选显示/隐藏、实时数值；默认勾选 `iq_ref / iq / id`，相电流与母线电压按需勾选 |
-| 波形 | Canvas 实时波形，1/2/5/10/20 s 时间窗，公共 Y 轴自动缩放，按像素列 min/max 抽稀（保留尖峰），鼠标悬停十字线逐点读数 |
+| 串口 | pyserial 枚举 COM 口，波特率 115200 ~ 2 Mbps（默认 115200 8N1），连接/断开，状态指示 |
+| 通道 | 通道名按上报顺序配置（默认 `iq_ref,iq,id,ia,ib,vbus`），每通道勾选显示/隐藏、实时数值；默认勾选 `iq_ref / iq / id`，相电流与母线按需勾选 |
+| 波形 | 实时多通道波形，1/2/5/10/20 s 时间窗，公共 Y 轴自动缩放；按像素列 min/max 抽稀保留尖峰；鼠标悬停十字线逐点读数；暂停冻结 |
 | 时基 | 「按采样率」（默认 1000 Hz，适合扫频/DFT 分析）或「按到达时间」 |
-| 记录 | 开始/停止记录，缓冲区上限 60 万行，导出 CSV（带 BOM，Excel 直接打开） |
-| 命令 | 文本行下发（回车自动加 `\n`），快捷按钮 `PING / START / STOP`，收发日志 |
-| 演示 | 内置 2 阶模型（ωn=2π·55 rad/s，ζ=0.55，iq 2 A 阶跃 4 s 周期）+ 相电流/母线电压 |
+| 记录 | 开始/停止记录，上限 30 万行，一键导出 CSV（带 BOM，Excel 直接打开） |
+| 命令 | 文本行下发（回车发送，自动加 `\n`），快捷按钮 `PING / START / STOP`，收发日志 |
+| 演示 | 无硬件时内置 2 阶模型（ωn=2π·55 rad/s，ζ=0.55，iq 2 A 阶跃 4 s 周期）+ 相电流/母线电压 |
+
+## 接线
+
+USART2：PD5(TX) / PD6(RX)，经 USB-TTL 接 PC（TX/RX 交叉、共地），115200 8N1。A 板 J18 预留串口：pin4=PD5、pin3=PD6、pin2=GND。
 
 ## 上行协议（MCU → 上位机）
 
@@ -61,11 +64,24 @@
 | `SET Kp 0.35` | 写参数（`SET <名> <值>`，参数名 MCU 侧自定义） |
 | `SWEEP START <f0> <f1> <amp> <cycles>` | （预留）d 轴正弦扫频，配合模块 4 自验证 |
 
-## 本地预览与发布
+## 源码与构建
 
-- 本地：直接双击 `host/index.html`（`file://` 下 Web Serial 在 Chromium 中可用）。
-- 若浏览器限制 `file://` 串口，可 `python -m http.server 8000` 后访问 `http://localhost:8000/host/`。
-- 依赖：**无**第三方库、无 CDN，离线可用。
+```
+host/
+  README.md            本文件
+  preview.png          桌面版演示截图
+  desktop/
+    pmsm_host.py       PySide6 单文件源码（约 900 行）
+    requirements.txt   PySide6-Essentials==6.12.1, pyserial==3.5
+    build_exe.bat      PyInstaller 单文件打包脚本
+```
+
+```bat
+pip install -r requirements.txt pyinstaller
+python pmsm_host.py          :: 直接运行
+python pmsm_host.py --demo   :: 启动即演示模式
+build_exe.bat                :: 生成 dist\PMSM_Host.exe
+```
 
 ## 待做
 
