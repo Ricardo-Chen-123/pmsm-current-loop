@@ -446,16 +446,6 @@
               <FilePath>..\user\infantry\main.c</FilePath>
             </File>
             <File>
-              <FileName>GPIO.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\user\infantry\GPIO.c</FilePath>
-            </File>
-            <File>
-              <FileName>GPIO.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\user\infantry\GPIO.h</FilePath>
-            </File>
-            <File>
               <FileName>uart.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\user\infantry\uart.c</FilePath>
@@ -466,26 +456,6 @@
               <FilePath>..\user\infantry\uart.h</FilePath>
             </File>
             <File>
-              <FileName>DBUS.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\user\infantry\DBUS.c</FilePath>
-            </File>
-            <File>
-              <FileName>DBUS.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\user\infantry\DBUS.h</FilePath>
-            </File>
-            <File>
-              <FileName>CAN.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\user\infantry\CAN.c</FilePath>
-            </File>
-            <File>
-              <FileName>CAN.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\user\infantry\CAN.h</FilePath>
-            </File>
-            <File>
               <FileName>PID.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\user\infantry\PID.c</FilePath>
@@ -494,26 +464,6 @@
               <FileName>PID.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\user\infantry\PID.h</FilePath>
-            </File>
-            <File>
-              <FileName>Chassis.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\user\infantry\Chassis.c</FilePath>
-            </File>
-            <File>
-              <FileName>Chassis.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\user\infantry\Chassis.h</FilePath>
-            </File>
-            <File>
-              <FileName>Motor.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\user\infantry\Motor.c</FilePath>
-            </File>
-            <File>
-              <FileName>Motor.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\user\infantry\Motor.h</FilePath>
             </File>
             <File>
               <FileName>Tick.c</FileName>
