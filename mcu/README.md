@@ -33,7 +33,7 @@ mdk/            Keil 工程（已去掉底库分组与底盘文件）
 
 ## 保留项：CAN（备用）
 
-`CAN.c/.h` 未删：CAN1（PD0/PD1，1 Mbps，`CAN_ABOM=ENABLE` 自动离线恢复）、全 8 字节发送 `CAN_Send_4(CANx, id, c0..c3)`、0x201~0x204 回传中断（`motor_rpm[4]` / `motor_cur[4]`）。
+`CAN.c/.h` 未删：CAN1（PD0/PD1，1 Mbps，`CAN_ABOM=ENABLE` 自动离线恢复）、全 8 字节发送 `CAN_Send_4(CANx, id, c0..c3)`、0x201~0x204 回传中断（`motor_angle[4]` 0~8191 机械角 / `motor_rpm[4]` / `motor_cur[4]`）。
 `main.c` 目前未调用 `CAN_INIT()`，只参与编译；后续 C620 黑盒对照、或通过 CAN 下发参数/上报自验证结果时再启用。
 
 ## 待做（模块 3）
