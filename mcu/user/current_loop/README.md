@@ -13,7 +13,7 @@
 | `Tick.c/.h` | 1 ms SysTick 时基 `sys_ms`、`Tick_ms()` |
 | `PID.c/.h` | 增量式 PI(D) 骨架（速度环时期写法，电流环可能改成位置式 PI） |
 | `interrupt.c` | NMI / HardFault / MemManage / BusFault / UsageFault / DebugMon |
-| `CAN.c/.h` | 保留：CAN1（PD0/PD1，1 Mbps）初始化、4 路 8 字节发送 `CAN_Send_4()`、0x201~0x204 回传中断（`motor_rpm[4]`/`motor_cur[4]`，含 `CAN1_RX0_IRQHandler`）；暂未调用，作 C620 对照/上电调参备用 |
+| `CAN.c/.h` | 保留：CAN1（PD0/PD1，1 Mbps）初始化、4 路 8 字节发送 `CAN_Send_4()`、0x201~0x204 回传中断（`motor_angle[4]` 机械角 0~8191、`motor_rpm[4]`、`motor_cur[4]`，含 `CAN1_RX0_IRQHandler`）；暂未调用，作 C620 对照/上电调参备用 |
 | `mdk/pmsm_current_loop.uvprojx` | Keil 工程（AC5 V5.06u6，宏 `STM32F427_437xx,USE_STDPERIPH_DRIVER`） |
 
 ## 已删除的底盘代码
