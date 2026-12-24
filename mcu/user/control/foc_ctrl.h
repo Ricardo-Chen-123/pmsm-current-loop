@@ -44,6 +44,7 @@ typedef struct
 {
     PiCtrl_t pi_d;
     PiCtrl_t pi_q;
+    uint32_t applied_revision;   /* 已装入 PI 的 cfg->revision，用于检测在线改参 */
 } FocCtrl_t;
 
 /* 用配置初始化 PI 与限幅（会清零积分器） */
@@ -52,7 +53,11 @@ void FocCtrl_Init(FocCtrl_t *c, const CtlParams_t *cfg);
 /* 清积分器（保持参数） */
 void FocCtrl_Reset(FocCtrl_t *c);
 
-/* 执行一次电流环计算；参数取当前生效的 cfg（双缓冲只读指针） */
+/*
+ * 执行一次电流环计算；参数取当前生效的 cfg（双缓冲只读指针）。
+ * 若 cfg->revision 与上次装入的不同，会先在该周期开头重装 d/q 增益（保留积分器），
+ * 因此在线改参总是在控制周期边界整体生效，不会出现 kp 已换、ki 未换的半更新状态。
+ */
 void FocCtrl_Run(FocCtrl_t *c, const CtlParams_t *cfg, const FocInput_t *in, FocOutput_t *out);
 
 #endif

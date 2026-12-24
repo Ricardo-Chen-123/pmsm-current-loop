@@ -18,6 +18,7 @@ void Cfg_LoadDefaults(CtlParams_t *p)
         return;
     }
 
+    p->revision   = 0u;
     p->pole_pairs = MOTOR_POLE_PAIRS_DEFAULT;
     p->rs_ohm     = MOTOR_RS_OHM_DEFAULT;
     p->ld_h       = MOTOR_LD_H_DEFAULT;

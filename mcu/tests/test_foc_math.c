@@ -1,11 +1,14 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "config.h"
 #include "foc_math.h"
 #include "foc_ctrl.h"
 #include "pi.h"
+#include "srv_param.h"
+#include "srv_snapshot.h"
 
 #define TEST_PI_F 3.14159265358979323846f
 #define TEST_TWO_PI (2.0f * TEST_PI_F)
@@ -183,6 +186,32 @@ static void test_pi(void)
     u = Pi_Calc(&pi, 0.0f, 0.0f);
     check(nearf(u, 3.0f, 1e-5f) && nearf(pi.integ, 3.0f, 1e-5f),
           "Pi_Track presets integrator for bumpless transfer");
+
+    /* 在线改参：换增益但保留积分器与已有输出（无扰） */
+    Pi_Init(&pi, 1.0f, 10.0f, 10.0f, 0.001f, 100.0f);
+    for (k = 0; k < 100; k++)
+    {
+        u = Pi_Calc(&pi, 1.0f, 0.0f);
+    }
+    {
+        float integ_before = pi.integ;
+        Pi_SetGains(&pi, 2.0f, 20.0f, 10.0f, 0.001f, 50.0f);
+        check(nearf(pi.kp, 2.0f, 1e-6f) && nearf(pi.ki, 20.0f, 1e-6f) &&
+              nearf(pi.kaw, 10.0f, 1e-6f) && nearf(pi.out_limit, 50.0f, 1e-6f) &&
+              nearf(pi.integ, integ_before, 1e-6f),
+              "Pi_SetGains swaps gains and keeps integrator");
+    }
+
+    /* 新限幅比当前积分小：积分与输出被压进新限幅 */
+    Pi_Init(&pi, 1.0f, 10.0f, 10.0f, 0.001f, 100.0f);
+    for (k = 0; k < 100; k++)
+    {
+        u = Pi_Calc(&pi, 100.0f, 0.0f);
+    }
+    Pi_SetGains(&pi, 1.0f, 10.0f, 10.0f, 0.001f, 1.0f);
+    check(pi.integ <= 1.0f + 1e-5f && pi.integ >= -1.0f - 1e-5f &&
+          pi.out <= 1.0f + 1e-5f && pi.out >= -1.0f - 1e-5f,
+          "Pi_SetGains clamps integrator and output into new limit");
 }
 
 static void test_foc_closed_loop(void)
@@ -302,6 +331,120 @@ static void test_config(void)
     check(!Cfg_Validate(&bad), "Validation rejects vbus min > max");
 }
 
+static void test_param_service(void)
+{
+    CtlParams_t p;
+    const CtlParams_t *a0;
+    const CtlParams_t *a1;
+
+    SrvParam_Init();
+    a0 = SrvParam_GetActive();
+    check(SrvParam_GetRevision() == 0u, "Param service starts at revision 0");
+
+    Cfg_LoadDefaults(&p);
+    p.kp_q = p.kp_q * 1.5f;
+    p.revision = 99u;   /* 调用方填写无效，会被服务层覆盖 */
+    check(SrvParam_Update(&p), "SrvParam_Update accepts valid params");
+
+    a1 = SrvParam_GetActive();
+    check(a1 != a0 && SrvParam_GetRevision() == 1u && nearf(a1->kp_q, p.kp_q, 1e-6f) &&
+          a1->revision == 1u,
+          "Update writes inactive buffer, bumps revision and switches pointer");
+
+    check(nearf(a0->kp_q, p.kp_q / 1.5f, 1e-5f) && a0->revision == 0u,
+          "Old active buffer stays untouched after pointer switch");
+
+    p.ld_h = -1.0f;
+    check(!SrvParam_Update(&p) && SrvParam_GetActive() == a1 && SrvParam_GetRevision() == 1u,
+          "Invalid params rejected without switching buffer or revision");
+}
+
+static void test_foc_hot_update(void)
+{
+    CtlParams_t cfg;
+    CtlParams_t cfg2;
+    FocCtrl_t ctrl;
+    FocInput_t in;
+    FocOutput_t out;
+    float old_kp_q;
+    float integ_before;
+    int k;
+
+    Cfg_LoadDefaults(&cfg);
+    FocCtrl_Init(&ctrl, &cfg);
+    check(ctrl.applied_revision == cfg.revision && nearf(ctrl.pi_q.kp, cfg.kp_q, 1e-6f),
+          "FocCtrl_Init records cfg revision");
+
+    in.ia = 0.0f; in.ib = 0.0f; in.ic = 0.0f;
+    in.theta_mech_rad = 0.0f;
+    in.vbus_v = 24.0f;
+    in.id_ref_a = 0.0f;
+    in.iq_ref_a = 5.0f;
+    in.enable = 1u;
+    for (k = 0; k < 20; k++)
+    {
+        FocCtrl_Run(&ctrl, &cfg, &in, &out);
+    }
+
+    old_kp_q = ctrl.pi_q.kp;
+    cfg2 = cfg;
+    cfg2.kp_q = cfg.kp_q * 2.0f;
+    cfg2.ki_q = cfg.ki_q * 3.0f;
+    cfg2.revision = cfg.revision;   /* 未 bump 版本号 */
+    FocCtrl_Run(&ctrl, &cfg2, &in, &out);
+    check(nearf(ctrl.pi_q.kp, old_kp_q, 1e-6f),
+          "FocCtrl ignores gain changes without revision bump");
+
+    integ_before = ctrl.pi_q.integ;
+    cfg2.revision = cfg.revision + 1u;
+    FocCtrl_Run(&ctrl, &cfg2, &in, &out);
+    check(ctrl.applied_revision == cfg2.revision && nearf(ctrl.pi_q.kp, cfg2.kp_q, 1e-6f) &&
+          nearf(ctrl.pi_q.ki, cfg2.ki_q, 1e-6f),
+          "FocCtrl reloads gains when revision changes");
+    check(integ_before > 1.0f && ctrl.pi_q.integ > 0.5f * integ_before,
+          "Gain reload keeps accumulated integrator (no reset bump)");
+}
+
+static void test_snapshot(void)
+{
+    SrvSnapshot_t w;
+    SrvSnapshot_t r;
+
+    SrvSnapshot_Init();
+    memset(&w, 0, sizeof(w));
+    w.theta_elec_rad = 1.25f;
+    w.id_a = -0.5f;
+    w.iq_a = 4.75f;
+    w.id_ref_a = 0.0f;
+    w.iq_ref_a = 5.0f;
+    w.vd_v = 1.5f;
+    w.vq_v = 6.25f;
+    w.duty[0] = 0.3f;
+    w.duty[1] = 0.4f;
+    w.duty[2] = 0.5f;
+    w.vbus_v = 24.0f;
+    w.tick_ms = 1234u;
+    w.faults = 0u;
+    w.enabled = 1u;
+    w.state = 5u;
+    SrvSnapshot_Write(&w);
+
+    check(SrvSnapshot_Read(&r) && nearf(r.theta_elec_rad, 1.25f, 1e-7f) &&
+          nearf(r.iq_a, 4.75f, 1e-7f) && nearf(r.duty[2], 0.5f, 1e-7f) &&
+          r.tick_ms == 1234u && r.state == 5u,
+          "Snapshot Read returns the last complete write");
+
+    w.iq_a = -3.25f;
+    w.tick_ms = 5678u;
+    SrvSnapshot_Write(&w);
+    check(SrvSnapshot_Read(&r) && nearf(r.iq_a, -3.25f, 1e-7f) && r.tick_ms == 5678u,
+          "Snapshot overwrite is visible as a whole struct");
+
+    SrvSnapshot_Write(0);
+    check(SrvSnapshot_Read(&r) && r.tick_ms == 5678u && !SrvSnapshot_Read(0),
+          "Null snapshot args are ignored/rejected safely");
+}
+
 int main(void)
 {
     test_clarke_park();
@@ -310,7 +453,10 @@ int main(void)
     test_svpwm();
     test_pi();
     test_config();
+    test_param_service();
     test_foc_closed_loop();
+    test_foc_hot_update();
+    test_snapshot();
 
     printf("\n%d checks, %d failed\n", g_check, g_fail);
     return (g_fail == 0) ? 0 : 1;

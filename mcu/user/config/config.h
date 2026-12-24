@@ -15,6 +15,10 @@
  */
 typedef struct
 {
+    /* 参数版本号：由 SrvParam_Update() 每次成功提交后自增（0 = 初始默认值）。
+     * 控制中断在周期开始处比较该号，变化时重装 PI 增益，实现“下周期生效”。 */
+    uint32_t revision;
+
     /* 电机本体参数 */
     float pole_pairs;
     float rs_ohm;

@@ -33,6 +33,10 @@ void Pi_Init(PiCtrl_t *pi, float kp, float ki, float kaw, float dt, float out_li
 /* 清零积分器与输出 */
 void Pi_Reset(PiCtrl_t *pi);
 
+/* 在线改参（无扰）：更新 kp/ki/kaw/dt/out_limit，但保留积分器与上次输出状态，
+ * 只把 integral/out 压到新的限幅内。用于运行中改增益，避免积分器被清零造成扰动。 */
+void Pi_SetGains(PiCtrl_t *pi, float kp, float ki, float kaw, float dt, float out_limit);
+
 /* 无扰切换：把积分器预置为当前输出，避免切入闭环/切换模式时跳变 */
 void Pi_Track(PiCtrl_t *pi, float output);
 

@@ -5,9 +5,9 @@
 #include <stdbool.h>
 
 /*
- * TIM1 三相互补 PWM 驱动（P2 实现）：
- *   中心对齐 + 死区 + 更新中断作为 10 kHz 电流环节拍。
- * 当前为接口桩：只保存使能状态，不访问寄存器。
+ * TIM1 三相互补 PWM 驱动（P2 草案，已写寄存器配置，未上板验证）：
+ *   中心对齐 + 死区 + 互补输出；引脚/死区/ARR 在 board_config.h。
+ *   更新中断与 BKIN 硬件刹车尚未打开，接电流环时在 P3 补。
  */
 void BspPwm_Init(void);
 void BspPwm_SetDuty(float da, float db, float dc);   /* 0..1 上桥臂占空比 */

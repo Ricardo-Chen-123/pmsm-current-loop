@@ -7,6 +7,12 @@
 /*
  * 故障管理：故障源按位锁存，任一位置位立即关断 PWM，
  * 需先清除故障源，再由状态机允许复位回到 IDLE。
+ *
+ * 中断安全约定：
+ * - SrvFault_Set() 可以在中断或后台任意上下文调用（内部用 PRIMASK 临界区保护位图，
+ *   并立即关 PWM）；
+ * - SrvFault_Clear() 只应由后台在确认故障源消失后调用；
+ * - SrvFault_Get()/Any() 是单字读取，无需加锁，中断里也可安全调用。
  */
 typedef enum
 {
@@ -24,8 +30,8 @@ typedef enum
 } SrvFault_t;
 
 void SrvFault_Init(void);
-void SrvFault_Set(uint32_t fault_bits);     /* 置位并立即关 PWM，可在中断中调用 */
-void SrvFault_Clear(uint32_t fault_bits);   /* 清除指定位（故障源确认消失后） */
+void SrvFault_Set(uint32_t fault_bits);     /* 置位并立即关 PWM，任意上下文可调（中断安全） */
+void SrvFault_Clear(uint32_t fault_bits);   /* 清除指定位（仅后台；故障源确认消失后） */
 uint32_t SrvFault_Get(void);
 bool SrvFault_Any(void);
 

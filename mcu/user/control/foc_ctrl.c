@@ -17,6 +17,12 @@ static float foc_ctrl_clamp(float x, float lo, float hi)
     return x;
 }
 
+static float foc_ctrl_voltage_clamp(const CtlParams_t *cfg)
+{
+    float v_clamp = cfg->vbus_max_v * cfg->v_util * FOC_CTRL_INV_SQRT3;
+    return (v_clamp > 0.0f) ? v_clamp : 1.0f;
+}
+
 void FocCtrl_Init(FocCtrl_t *c, const CtlParams_t *cfg)
 {
     float v_clamp;
@@ -27,14 +33,11 @@ void FocCtrl_Init(FocCtrl_t *c, const CtlParams_t *cfg)
     }
 
     /* PI 输出先按最大母线电压估算绝对上限，实际周期内再由圆限幅按 vbus 收紧 */
-    v_clamp = cfg->vbus_max_v * cfg->v_util * FOC_CTRL_INV_SQRT3;
-    if (v_clamp <= 0.0f)
-    {
-        v_clamp = 1.0f;
-    }
+    v_clamp = foc_ctrl_voltage_clamp(cfg);
 
     Pi_Init(&c->pi_d, cfg->kp_d, cfg->ki_d, cfg->kaw_d, CTRL_TS_S, v_clamp);
     Pi_Init(&c->pi_q, cfg->kp_q, cfg->ki_q, cfg->kaw_q, CTRL_TS_S, v_clamp);
+    c->applied_revision = cfg->revision;
 }
 
 void FocCtrl_Reset(FocCtrl_t *c)
@@ -65,6 +68,15 @@ void FocCtrl_Run(FocCtrl_t *c, const CtlParams_t *cfg, const FocInput_t *in, Foc
     if (c == 0 || cfg == 0 || in == 0 || out == 0)
     {
         return;
+    }
+
+    /* 在线改参：只在控制周期开头比较版本号并整体重装增益，积分器保持不变 */
+    if (c->applied_revision != cfg->revision)
+    {
+        float v_clamp = foc_ctrl_voltage_clamp(cfg);
+        Pi_SetGains(&c->pi_d, cfg->kp_d, cfg->ki_d, cfg->kaw_d, CTRL_TS_S, v_clamp);
+        Pi_SetGains(&c->pi_q, cfg->kp_q, cfg->ki_q, cfg->kaw_q, CTRL_TS_S, v_clamp);
+        c->applied_revision = cfg->revision;
     }
 
     theta = Foc_GetElecAngle(in->theta_mech_rad, cfg->pole_pairs, cfg->theta_offset_rad);

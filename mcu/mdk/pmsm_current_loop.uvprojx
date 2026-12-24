@@ -595,6 +595,16 @@
               <FileType>1</FileType>
               <FilePath>..\user\hal\hal_wdg.c</FilePath>
             </File>
+            <File>
+              <FileName>hal_crit.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\user\hal\hal_crit.h</FilePath>
+            </File>
+            <File>
+              <FileName>hal_crit.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\user\hal\hal_crit.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -675,6 +685,16 @@
               <FileType>1</FileType>
               <FilePath>..\user\bsp\bsp_irq.c</FilePath>
             </File>
+            <File>
+              <FileName>bsp_crit.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\user\bsp\bsp_crit.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_crit.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\user\bsp\bsp_crit.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -709,6 +729,16 @@
               <FileName>srv_report.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\user\service\srv_report.c</FilePath>
+            </File>
+            <File>
+              <FileName>srv_snapshot.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\user\service\srv_snapshot.h</FilePath>
+            </File>
+            <File>
+              <FileName>srv_snapshot.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\user\service\srv_snapshot.c</FilePath>
             </File>
           </Files>
         </Group>

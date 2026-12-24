@@ -15,6 +15,7 @@
 #include "srv_fault.h"
 #include "srv_param.h"
 #include "srv_report.h"
+#include "srv_snapshot.h"
 
 int main(void)
 {
@@ -29,9 +30,10 @@ int main(void)
     HalAngle_Init();
     HalWdg_Init(100u);
 
-    /* 3. 服务层：参数双缓冲、故障管理（默认关 PWM） */
+    /* 3. 服务层：参数双缓冲、故障管理（默认关 PWM）、控制快照缓冲 */
     SrvParam_Init();
     SrvFault_Init();
+    SrvSnapshot_Init();
 
     /* 4. 应用层：状态机与后台调度 */
     App_Sm_Init();
