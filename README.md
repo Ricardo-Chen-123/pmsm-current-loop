@@ -46,7 +46,7 @@
 | 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
 | 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
 | 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
-| 10 | 上位机（Windows 桌面 exe：串口波形 / 记录 / 命令下发） | [`host/`](host/) | 🚧 v0 完成（PySide6 单文件 exe 约 36 MB，免安装；演示模式 + CSV 导出），待与板端协议联调 |
+| 10 | 上位机（Windows 桌面 exe：串口波形 / 记录 / 命令下发） | [`host/`](host/) | 🚧 v0.2（单文件 exe 约 36 MB，免安装）：0.2–20 s 时间窗、A/B 光标测 Δt/Δy、导出记录/缓存、命令历史、配置记忆，绘制约 6 ms/帧；待与板端协议联调 |
 
 ---
 
@@ -116,7 +116,7 @@ python simulation/scripts/sweep_dft.py              # d 轴扫频 + 整周期 DF
 
 仅依赖标准库（matplotlib 可选，SVG 图由脚本直接输出）。
 
-上位机（Windows）：从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe` 双击运行 → 点「演示模式」可离线看内置阶跃响应；接线后选 COM 口点「连接串口」。协议、接线与源码见 [`host/README.md`](host/README.md)。
+上位机（Windows）：从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe` 双击运行 → 点「演示模式」可离线看内置阶跃响应；接线后选 COM 口点「连接串口」。支持 0.2–20 s 时间窗、Shift/Ctrl+点击打 A/B 光标测 Δt 与 Δy、导出缓存 CSV、上下键命令历史。协议、接线与源码见 [`host/README.md`](host/README.md)。
 
 Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave Frequency 单位为 rad/s）。
 
