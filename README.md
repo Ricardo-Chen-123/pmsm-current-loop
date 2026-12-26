@@ -50,6 +50,17 @@
 
 ---
 
+## 文档与计划
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/roadmap.md`](docs/roadmap.md) | 按真实校历的阶段计划（期末前 / 寒假 FPGA / 开学后闭环 / 五一后联调）、决策点与顺延原则 |
+| [`docs/current_loop_theory_map.md`](docs/current_loop_theory_map.md) | 电流环“五张考卷”：建模 / 分析 / 设计 / 辨识 / 实现，每张的验收标准与仓库落点 |
+| [`docs/p0_p1_architecture_qa.md`](docs/p0_p1_architecture_qa.md) | 七层架构四道练习题参考答案 |
+| [`docs/c620_baseline_test.md`](docs/c620_baseline_test.md) | C620 + M3508 黑盒基线测试方案 |
+
+---
+
 ## 已完成的核心结果（仿真 Level 1）
 
 被控对象近似 `1/(0.001s+2)`（R=2 Ω, L=1 mH），Ts=100 µs，离散 PI + 1 拍延迟 + ZOH，精确特征值求根。
@@ -103,7 +114,7 @@ mcu/                   STM32F427 裸机 SPL 七层架构工程（Keil AC5，0 Er
 host/                  桌面上位机（PySide6 单文件 exe，pyserial 直连串口，源码 + 构建脚本）
 fpga/                  GW2A-18 工程（计划中）
 hardware/              功率级 / AD7606 / 电机 / 测量（计划中）
-docs/                  架构图、实测波形、C620 黑盒对照测试方案
+docs/                  架构图、实测波形、C620 对照方案、P0/P1 架构问答、理论地图（五张考卷）、路线图
 ```
 
 ## 复现（仿真线）
