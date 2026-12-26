@@ -55,9 +55,11 @@
 | 文档 | 内容 |
 |---|---|
 | [`docs/roadmap.md`](docs/roadmap.md) | 按真实校历的阶段计划（期末前 / 寒假 FPGA / 开学后闭环 / 五一后联调）、决策点与顺延原则 |
-| [`docs/current_loop_theory_map.md`](docs/current_loop_theory_map.md) | 电流环“五张考卷”：建模 / 分析 / 设计 / 辨识 / 实现，每张的验收标准与仓库落点 |
+| [`docs/current_loop_theory_map.md`](docs/current_loop_theory_map.md) | 电流环“五张考卷”：建模 / 分析 / 设计 / 辨识 / 实现，每张的验收标准与仓库落点；含机械对象辨识延伸 |
 | [`docs/p0_p1_architecture_qa.md`](docs/p0_p1_architecture_qa.md) | 七层架构四道练习题参考答案 |
 | [`docs/c620_baseline_test.md`](docs/c620_baseline_test.md) | C620 + M3508 黑盒基线测试方案 |
+
+> 延伸阅读（公众号「电机控制算法笔记」）：[M06 频域分析合集](https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzYyMzg3OTE4NA==&action=getalbum&album_id=4816058934312779784)（Bode / 裕度 / 四通道）、[M08 系统辨识合集](https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzYyMzg3OTE4NA==&action=getalbum&album_id=4826184397710376966)（激励设计 / H1+相干 / 机械对象，做速度环时再用；见 roadmap C5）。
 
 ---
 
