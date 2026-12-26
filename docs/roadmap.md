@@ -102,7 +102,7 @@
 - [ ] 结果经 `SrvParam_Update()` 写回（`revision` 自增）；记录 `L(I)` 与 `R(T)` 数据表
 
 ### C3 自验证（考卷 ②）
-- [ ] 板载 d 轴正弦注入 → 整周期 DFT → 闭环 T → 去旋转 → 开环 L → Bode / PM / 等效延时
+- [ ] 板载 d 轴正弦注入 → 整周期 DFT → 闭环 T → 去旋转 → 开环 L → Bode / PM / GM / 等效延时；由 T 与 C 离线算 `S`、`CS`、`PS` 与 `Ms`（模型侧已由 `simulation/scripts/loop_margins.py` 给出对照）
 - [ ] 误差预算实测复核（注入幅值、窗长、量化极限环）
 - [ ] 与仿真结果对照，给出可信区间
 

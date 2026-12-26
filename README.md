@@ -42,7 +42,7 @@
 | 3 | MCU 电流环实现（F427，SPL 裸机工程） | [`mcu/`](mcu/) | 🚧 P0+P1 完成 + P2 PWM 草案：七层架构（app/service/control/algo/hal/bsp/config）、参数双缓冲+在线热更新、中断安全故障锁存、控制快照 seqlock、状态机/调度器、FOC 数学层（PC 42 项对拍通过）、TIM1 互补 PWM 驱动（未上板），Keil 0 错 0 警告；ADC/编码器与电流环中断待接入；架构问答见 [docs/p0_p1_architecture_qa.md](docs/p0_p1_architecture_qa.md) |
 | 4 | 自验证（d 轴正弦注入 → 整周期 DFT → Bode / PM / 等效延迟） | `simulation/`（仿真版） / `mcu/`（板载版） | 🚧 仿真版已完成并通过解析核对，板载版待做 |
 | 5 | 自测误差预算（注入幅值、窗长泄漏、量化、抖动） | `simulation/` | ✅ 仿真版 v0 |
-| 6 | 稳定边界（L/R 失配下的 k_crit 与 PM 敏感度） | `simulation/` | ✅ 仿真版完成（四工况） |
+| 6 | 稳定边界（L/R 失配下的 k_crit、PM、Ms、GM 与多交越） | `simulation/` | ✅ 仿真版完成（四工况；单交越，Ms ≤ 1.34） |
 | 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
 | 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
 | 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
@@ -81,6 +81,7 @@
 - 基线 PM = 71.63° @ 287.8 Hz；L−25% 77.69° @ 324.7 Hz；L+25% 66.80° @ 261.1 Hz；R+40% 83.51° @ 227.4 Hz
 - d 轴正弦注入 → 整周期 DFT 得闭环 T → `L = T/(1−T)` → 反推 PM：**71.55°**（解析 71.63°）
 - −3 dB 带宽 433.5 Hz（解析 433.40 Hz）；高频相频斜率读出等效延迟 **1.80 Ts**（交越相位法）
+- **环路裕度（Ms / GM / 交越数）**：四工况均单交越；基线 Ms=1.273、GM=15.24 dB@1647.8 Hz；L−25% 的 PM 虽最高（77.69°），但 Ms=1.340 最差、GM=13.13 dB 最小、k_crit 最低 → **PM 高 ≠ 离边界远**；L+25% 有轻微闭环峰 Mt=1.006；全部工况 Ms ≤ 1.34（< 1.7 常用门槛）
 
 **3. 采样/反馈延迟（反馈支路 δ·Ts）**
 
@@ -106,8 +107,8 @@
 ```
 simulation/            Simulink 模型 + 纯 Python 复算脚本 + 结果 + 图 + 实验记录
   models/              current_loop_L1 / _mis / _aw / _sync (.slx)
-  scripts/             verify_L1_discrete.py（精确特征值/边界）、pm_vs_k.py、sweep_dft.py（扫频+DFT+误差预算）
-  results/             pm_vs_k.csv、sweep_dft.csv
+  scripts/             verify_L1_discrete.py（精确特征值/边界）、pm_vs_k.py、loop_margins.py（Ms/GM/多交越）、sweep_dft.py（扫频+DFT+误差预算）
+  results/             pm_vs_k.csv、sweep_dft.csv、loop_margins.csv
   figs/                Bode、PM vs k、各项扫频/失配/延迟截图
   notes/               Level1_实验记录_2026-12-23.md
 mcu/                   STM32F427 裸机 SPL 七层架构工程（Keil AC5，0 Error 0 Warning；P0+P1+P2 草案，含 tests/ PC 单测）
@@ -122,6 +123,7 @@ docs/                  架构图、实测波形、C620 对照方案、P0/P1 架�
 ```bash
 python simulation/scripts/verify_L1_discrete.py     # k_crit 精确值 + 四工况
 python simulation/scripts/pm_vs_k.py                # PM vs k 曲线 → results/pm_vs_k.csv + figs/
+python simulation/scripts/loop_margins.py           # Ms / GM / Mt / 多交越 → results/loop_margins.csv
 python simulation/scripts/sweep_dft.py              # d 轴扫频 + 整周期 DFT + 误差预算
 ```
 
