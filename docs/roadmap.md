@@ -32,7 +32,7 @@
 - [x] 编译 **0 Error 0 Warning**（Code 16480 / RO 1176 / RW 120 / ZI 5664）；硬浮点保留；42 项 PC 单测不变
 - [x] 更新 `mcu/README.md` / 根 README 中“StdPeriph/SPL”的措辞
 - 2026-12-27 收口：时钟/时基/UART/PWM/CAN 均改 HAL（PWM 热路径 CCR 写入与 MOE 开关保持寄存器直写）；**未上板**（手边只有 DAP + F103），上板核对并入 A4/P2
-- ⚠️ 时间盒：**2 天内收口**（已完成）；若再卡住，先用 SPL 草案上板核 PWM 的思路同样适用于当前 HAL 版：先示波器看波形再谈闭环
+- ⚠️ 时间盒：**2 天内收口**（2026-12-27 已完成）；原则不变：先示波器确认 PWM 波形再谈闭环，不被驱动层细节卡住
 
 ### A2 个人事务
 - [ ] GitHub 2FA：**截止 2027-02-08 00:00 UTC**，离校前开完（TOTP + 离线保存 recovery codes）
@@ -43,6 +43,7 @@
 - [ ] 先关卷自己写答案，再对 [`p0_p1_architecture_qa.md`](p0_p1_architecture_qa.md)
 
 ### A4 P2 上板：TIM1 PWM 核对（**低压限流，不接电机**）
+> 现状（2026-12-27）：手边只有 DAP-Link + STM32F103，**没有 F427 板**；本节实测待 F427 板到手。
 - [ ] 对照功率板原理图核对六路引脚 / 驱动极性（`board_config.h`）
 - [ ] 示波器确认：中心对齐、三相互补、死区 ≈ 500 ns、**UEV 频率 = 10 kHz**（若差 2 倍，改 `TIM_RepetitionCounter` 与 `BOARD_TIM1_ARR` 约定）
 - [ ] 先不接电机、母线限流/低压，确认六路波形与 MOE 关断行为
