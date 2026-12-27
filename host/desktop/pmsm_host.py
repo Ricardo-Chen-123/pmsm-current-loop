@@ -41,10 +41,10 @@ from pmsm_analysis import (
     run_sim_sweep, make_log_freqs, analytic_T, analytic_L, load_frf_csv,
     DemoCurrentLoop,
 )
-from pmsm_widgets import WaveformWidget, BodeWidget
+from pmsm_widgets import WaveformWidget, BodeWidget, MIN_VIEW_SPAN
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.4.2"
+APP_VER = "v0.4.3"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -910,14 +910,14 @@ class MainWindow(QMainWindow):
         sh.addWidget(b_fit)
         b_rst = QPushButton("实时跟随")
         b_rst.setToolTip("解除定格，恢复实时滚动显示当前数据（双击波形图也可恢复）")
-        b_rst.clicked.connect(self.resume_step_live)
+        b_rst.clicked.connect(lambda: self.resume_step_live())
         sh.addWidget(b_rst)
         scv.addLayout(sh)
         self.step_wave = WaveformWidget(self)
         self.step_wave.stop_on_pan = False   # 阶跃专图平移/拖零线只改本地视图，绝不暂停主采集或卡死刷新
         self.step_wave.relative_time = True
-        self.step_wave.view_span = 1.0
-        self.step_wave.default_span = 1.0
+        self.step_wave.view_span = 2.0
+        self.step_wave.default_span = 2.0
         self.step_wave.only_channel = 1
         self.step_wave.extra_channel = 0
         scv.addWidget(self.step_wave, 1)
@@ -1509,26 +1509,25 @@ class MainWindow(QMainWindow):
                     ts_str, ("%.4f" % m["ess"]) if math.isfinite(m["ess"]) else "—", m["ripple_pp"]), "rx")
 
     def resume_step_live(self, span=None):
-        """阶跃专图恢复实时跟随与自动重绘（清除旧的阶跃定格窗口与指标带）。"""
+        """阶跃专图恢复实时跟随并完整复位视图：清定格指标、回到实时时间窗与自动 Y，绝不停主采集/演示。"""
+        if isinstance(span, bool):   # 防呆：Qt clicked 信号的 bool 参数不能当 span 用
+            span = None
         sw = self.step_wave
         sw.step_overlay = None
-        sw.y_fixed = None
-        sw.y_mag = 1.0
-        sw.y_sm = None
-        if span is not None:
-            sw.view_span = float(span)
-            sw.default_span = float(span)
-        sw.set_follow_latest()
+        sw.reset_scale()             # y_fixed / y_sm / y_mag / _y_view 一并清空，恢复干净自动 Y
+        # span 仅用于本次（如阶跃测量过程临时窗口），不覆盖 default_span
+        sw.view_span = max(MIN_VIEW_SPAN, float(span)) if span is not None else float(sw.default_span)
+        sw.set_follow_latest()       # 同时清零 view_end_offset，紫色零线回到最右端
         sw.update()
 
     def _refit_step_wave(self):
         if self.last_step_metrics and self.last_step_metrics.get("ok"):
             m = self.last_step_metrics
             lo, hi = self._step_disp_range(m)
-            self.step_wave.y_fixed = None
-            self.step_wave.y_sm = None
+            self.step_wave.reset_scale()
             self.step_wave.zero_t = m["t0"]
             self.step_wave.step_overlay = m
+            self.step_wave.view_end_offset = 0.0
             self.step_wave.set_view_window(hi, hi - lo)
             self.step_wave.update()
 
@@ -1922,7 +1921,7 @@ class MainWindow(QMainWindow):
         self.fs_spin.setValue(10000)
         self.fs = 10000.0
         self.wave.reset_view(2.0)
-        self.resume_step_live(span=1.0)
+        self.resume_step_live()
         self.win_sec = 2.0
         self.win_combo.setCurrentIndex(self.win_combo.findData(2.0))
         self.t_demo.start(10)

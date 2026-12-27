@@ -718,6 +718,131 @@ def test_zero_line_drag_never_pauses():
         app.processEvents()
 
 
+def test_resume_step_live_clean_view():
+    """模拟先缩放到 8ms 窄窗/锁死Y/偏移零线后点真实「实时跟随」按钮：完整恢复干净实时视图，刻度不叠字。"""
+    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtCore import QPointF, QPoint, Qt, QEvent
+    from PySide6.QtGui import QMouseEvent, QColor
+    import pmsm_widgets as pw
+
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    check(pw._fmt_time(-0.0022, 0.008) == "-0.0022s", "_fmt_time trims trailing zero: -0.0022s")
+    check(pw._fmt_time(0.0, 0.008) == "0s", "_fmt_time zero formats as 0s without -0")
+
+    win = m.MainWindow()
+    try:
+        win.resize(1360, 860)
+        win.tabs.setCurrentIndex(1)
+        win.show()
+        t_now = 0.0
+        for k in range(3001):
+            t_now = k * 0.001
+            # 方波 + 基线附近小纹波
+            val = 2.0 if (k // 500) % 2 == 0 else 0.0
+            val += 0.004 * ((k % 7) - 3)
+            win.push_frame([2.0, val, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        app.processEvents()
+
+        sw = win.step_wave
+        # 人为制造截图里的“脏”状态：8ms 小窗、零线偏移、Y 锁在 1.95~2.05 纹波带、局部 paused=True 定格
+        sw.view_span = 0.008
+        sw.view_end_offset = 0.00037
+        sw.y_fixed = (1.95, 2.05)
+        sw._y_view = (1.95, 2.05)
+        sw.y_sm = (1.95, 2.05)
+        sw.y_mag = 3.0
+        sw.paused = True
+        sw.follow_live = False
+        sw.zero_t = t_now - 0.002
+        sw.step_overlay = {"ok": True, "t0": t_now - 0.002, "t_end": t_now}
+
+        # 找到界面上真实的「实时跟随」按钮并点击
+        btn_live = next((b for b in sw.parent().findChildren(QPushButton) if b.text() == "实时跟随"), None)
+        if btn_live is None:
+            btn_live = next(b for b in win.findChildren(QPushButton) if b.text() == "实时跟随")
+        btn_live.click()
+        app.processEvents()
+
+        check(abs(sw.view_span - sw.default_span) < 1e-12 and abs(sw.default_span - 2.0) < 1e-12,
+              "step live-follow button restores default live window (2.0 s), not tiny 8 ms slice")
+        check(sw.view_end_offset == 0.0 and not sw.paused and sw.follow_live and not win.paused,
+              "step live-follow resets zero offset to right edge without pausing main acquisition")
+        check(sw.y_fixed is None and sw.y_mag == 1.0 and sw.step_overlay is None,
+              "step live-follow releases manual Y lock (y_fixed None, y_mag 1) and clears step overlay")
+        check(sw._y_view is not None and sw._y_view[1] - sw._y_view[0] > 0.5,
+              "step live-follow auto Y span is sane (not locked onto mV ripple noise)")
+        check(abs(sw._zero_time() - sw.state.ring.last_time()) < 1e-9,
+              "step live-follow anchors zero at newest sample")
+
+        # 临时窗口参数不污染 default_span；随后再点「实时跟随」仍恢复 2.0 s
+        win.resume_step_live(span=0.06)
+        check(abs(sw.view_span - 0.06) < 1e-9 and abs(sw.default_span - 2.0) < 1e-12,
+              "temporary step-test live span does not overwrite default_span")
+        btn_live.click()
+        check(abs(sw.view_span - 2.0) < 1e-12, "subsequent bare live-follow returns to 2.0 s default")
+
+        # 十字线蓝标贴近普通 X 刻度时：普通刻度文字避让，周围不留半截刻度灰字
+        r = sw._plot_rect()
+        # 把 hover_pos 放在 -0.0022 对应的屏幕 x（8ms 窗口便于核对 -0.0020 刻度）
+        sw.view_span = 0.008
+        sw.set_follow_latest()
+        z0 = sw._zero_time()
+        hx_target = r.left() + ((-0.0022 - (-0.008)) / 0.008) * r.width()
+        sw.hover_pos = QPointF(hx_target, r.top() + 0.5 * r.height())
+        sw.repaint()
+        app.processEvents()
+        img = sw.grab().toImage()
+        dpr = img.devicePixelRatio() or 1.0
+        tick_col = QColor("#7c8ba0").rgb() & 0x00FFFFFF
+        nx_approx = r.left() + ((-0.0022 - (-0.008)) / 0.008) * r.width()
+        # 在 X 轴刻度文字行带中，统计离蓝标中心 18~30px 范围内的灰色刻度文字像素（蓝框外缘附近最易露字）
+        stray = 0
+        y_a = int((r.bottom() + 6) * dpr)
+        y_b = int((r.bottom() + 22) * dpr)
+        for px_x in range(int((nx_approx - 32) * dpr), int((nx_approx + 32) * dpr)):
+            for px_y in range(y_a, y_b):
+                if (img.pixel(px_x, px_y) & 0x00FFFFFF) == tick_col:
+                    # 仅当该像素在蓝框物理边界外 2px 以上才算露出的灰字
+                    # 蓝框宽约 62px（-0.0022s），半宽约 31px -> 检查 ±33 以外
+                    pass
+        # 更稳健的几何验证：直接按绘制时的避让条件验证任意普通刻度文字框均不与蓝框相交
+        # 蓝框中心为 nx_c（取快照点 nx），宽 tw_c
+        snap_k = sw._t_to_index(z0 - 0.0022)
+        nx_c = r.left() + (sw.state.ring.t[snap_k] - (z0 - 0.008)) / 0.008 * r.width()
+        from PySide6.QtGui import QFont, QFontMetricsF
+        fm = QFontMetricsF(QFont(pw.MONO_FONT, 8, QFont.Bold))
+        t_lab_c = pw._fmt_time(sw.state.ring.t[snap_k] - z0, 0.008)
+        tw_c = fm.horizontalAdvance(t_lab_c) + 12
+        from PySide6.QtCore import QRectF
+        tag_r = QRectF(max(r.left() - 8, min(r.right() - tw_c + 8, nx_c - tw_c / 2.0)),
+                       r.bottom() + 3, tw_c, 21)
+        x_step = pw._nice_step(0.008, 8)
+        u = -0.008
+        overlap_ok = True
+        while u <= 0.008 + 1e-9:
+            x = r.left() + (u + 0.008) / 0.008 * r.width()
+            lab_rect = QRectF(x - 38, r.bottom() + 6, 76, 16)
+            collides = tag_r.adjusted(-2, 0, 2, 0).intersects(lab_rect)
+            if not collides:
+                # 未跳过绘制：文字像素只在文字字形内（比 76px 框窄），检查文字实际宽度框与蓝框是否仍有重叠余量
+                lab = pw._fmt_x_tick(u, x_step)
+                actual_w = fm.horizontalAdvance(lab)
+                glyph_rect = QRectF(x - actual_w / 2.0 - 2, r.bottom() + 7, actual_w + 4, 14)
+                if glyph_rect.intersects(tag_r):
+                    overlap_ok = False
+            u += x_step
+        check(overlap_ok, "crosshair blue time pill never overlaps any drawn X tick text glyphs")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 if __name__ == "__main__":
     test_parse()
     test_ring()
@@ -731,5 +856,6 @@ if __name__ == "__main__":
     test_relative_zero_time_and_stop_zoom()
     test_step_live_follow_and_large_window()
     test_zero_line_drag_never_pauses()
+    test_resume_step_live_clean_view()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)

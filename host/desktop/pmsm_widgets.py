@@ -43,16 +43,23 @@ def _fmt_axis_val(v, step):
     return "%.4f" % v
 
 
+def _strip_zeros(s):
+    """去掉小数末尾无意义的 0（如 -0.00220 -> -0.0022，0.00000 -> 0）。"""
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s if s not in ("-0", "") else "0"
+
+
 def _fmt_time(v, span):
-    if abs(v) < span * 1e-6:
+    if abs(v) < max(1e-12, span * 1e-6):
         v = 0.0
     if span < 0.05:
-        return "%.5fs" % v
+        return _strip_zeros("%.5f" % v) + "s"
     if span < 0.5:
-        return "%.4fs" % v
+        return _strip_zeros("%.4f" % v) + "s"
     if span < 5:
-        return "%.3fs" % v
-    return "%.2fs" % v
+        return _strip_zeros("%.3f" % v) + "s"
+    return _strip_zeros("%.2f" % v) + "s"
 
 
 def _fmt_x_tick(u, step):
@@ -929,6 +936,23 @@ class WaveformWidget(QWidget):
 
         # ---- 网格与刻度 ----
         p.setFont(QFont(MONO_FONT, 8))
+        z0 = self._zero_time()
+        # 预先算出十字线 X/Y 标签位置，刻度文字避让标签框，避免蓝框边缘露出半截刻度字
+        ch_tag_rect = None
+        ch_ty_l = None
+        if self.crosshair_enabled and self.hover_pos is not None:
+            hx_c = max(x0, min(x0 + pw, self.hover_pos.x()))
+            snap_c = self._snapshot_at_x(hx_c)
+            if snap_c is not None:
+                nx_c = mx(ring.t[snap_c[2]])
+                ch_ty_l = max(y0 + 9.5, min(y0 + ph - 9.5, max(y0, min(y0 + ph, self.hover_pos.y()))))
+                t_lab_c = _fmt_time(ring.t[snap_c[2]] - z0 if self.relative_time else ring.t[snap_c[2]], t_span)
+                p.setFont(QFont(MONO_FONT, 8, QFont.Bold))
+                tw_c = p.fontMetrics().horizontalAdvance(t_lab_c) + 12
+                tx_l_c = max(x0 - 8, min(x0 + pw - tw_c + 8, nx_c - tw_c / 2.0))
+                ch_tag_rect = QRectF(tx_l_c, y0 + ph + 3, tw_c, 21)
+            p.setFont(QFont(MONO_FONT, 8))
+
         y_step = _nice_step(y_span, 5)
         v = math.ceil(y_min / y_step) * y_step
         while v <= y_max + 1e-9:
@@ -936,13 +960,13 @@ class WaveformWidget(QWidget):
             col = QColor("#33465c") if abs(v) < y_step * 1e-6 else QColor("#1d2836")
             p.setPen(QPen(col, 1))
             p.drawLine(QPointF(x0, y), QPointF(x0 + pw, y))
-            p.setPen(QColor("#7c8ba0"))
-            p.drawText(QRectF(0, y - 8, x0 - 7, 16), Qt.AlignRight | Qt.AlignVCenter,
-                       _fmt_axis_val(v, y_step))
+            if ch_ty_l is None or abs(y - ch_ty_l) > 13.0:
+                p.setPen(QColor("#7c8ba0"))
+                p.drawText(QRectF(0, y - 8, x0 - 7, 16), Qt.AlignRight | Qt.AlignVCenter,
+                           _fmt_axis_val(v, y_step))
             v += y_step
 
         x_step = _nice_step(t_span, 8)
-        z0 = self._zero_time()
         u0, u1 = (t_start - z0), (t_end - z0)
         u = math.ceil(u0 / x_step) * x_step
         while u <= u1 + x_step * 1e-6:
@@ -959,8 +983,13 @@ class WaveformWidget(QWidget):
                 p.setPen(QPen(QColor("#1d2836"), 1))
                 p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
                 p.setPen(QColor("#7c8ba0"))
+            # 若该刻度文字实际字形与十字线蓝色时间标签框相交/贴得太近，跳过文字只画网格线
             lab = _fmt_x_tick(u, x_step)
-            p.drawText(QRectF(x - 38, y0 + ph + 6, 76, 16), Qt.AlignHCenter | Qt.AlignTop, lab)
+            tw_lab = p.fontMetrics().horizontalAdvance(lab) + 4
+            glyph_box = QRectF(x - tw_lab / 2.0, y0 + ph + 6, tw_lab, 16)
+            collides = ch_tag_rect is not None and ch_tag_rect.adjusted(-2, 0, 2, 0).intersects(glyph_box)
+            if not collides:
+                p.drawText(QRectF(x - 38, y0 + ph + 6, 76, 16), Qt.AlignHCenter | Qt.AlignTop, lab)
             u += x_step
 
         # ---- 阶跃 ±2% 带与指标标注 ----
