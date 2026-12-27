@@ -4,7 +4,7 @@ PMSM 电流环上位机（桌面版 v0.3，PySide6）
 
 功能页签：
 1. 实时波形：十字虚线横纵轴读数、Simulink 式可拖拽游标 A/B、暂停与 VOFA+ 风格历史时间轴、
-   滚轮缩放（Shift+滚轮调 Y）、左键平移、双击复位、CSV 记录/导出、PNG 导出；
+   分区滚轮缩放（X轴调X / Y轴调Y / 图内以鼠标为中心双向缩放）、左键二维拖动波形、双击复位；
    上行兼容 JustFloat 二进制与 FireWater / name=value 文本混合流，日志行不误计解析错误。
 2. 参数与阶跃：Kp/Ki/Kpd/Kid/Ilim 下发与回执同步、阶跃测试自动计算超调 σ%、上升 tr、
    调节 ts(±2%)、峰值 tp、稳态误差与纹波，±2% 带与标记点波形标注，内置闭环模型联动演示。
@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.3.0"
+APP_VER = "v0.3.1"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -707,7 +707,7 @@ class MainWindow(QMainWindow):
         tv.addStretch(1)
 
         b_reset = QPushButton("复位视图")
-        b_reset.setToolTip("恢复自动跟随最新、默认时间窗、Y 自动缩放（或直接双击波形图）")
+        b_reset.setToolTip("恢复自动跟随最新、默认时间窗、Y 自动缩放（或直接双击波形图/坐标轴）")
         b_reset.clicked.connect(self.reset_wave_view)
         tv.addWidget(b_reset)
         b_png = QPushButton("导出波形 PNG")
@@ -2175,6 +2175,9 @@ class MainWindow(QMainWindow):
         self.timeline.setValue(int(round(frac * 10000)))
         self._syncing_scroll = False
 
+        # 拖动/滚轮离开实时区时同步主窗口暂停标志与按钮文字，避免按钮状态打架
+        self.paused = bool(w.paused)
+        self.btn_pause.setText("继续" if w.paused else "暂停")
         show_pill = w.paused or not w.follow_live
         self.pill_paused.setText("回看历史/已暂停")
         self.pill_paused.setVisible(show_pill)

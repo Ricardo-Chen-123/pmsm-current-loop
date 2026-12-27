@@ -3,7 +3,8 @@
 pmsm_widgets.py — 自定义绘图控件（纯 QPainter，不依赖 matplotlib / pyqtgraph）
 
 - WaveformWidget：多通道波形、十字虚线与横纵轴数值标签、Simulink 式可拖拽游标 A/B、
-  左键拖动平移、滚轮缩放（Shift+滚轮垂直缩放）、双击复位、阶跃指标标注叠加
+  分区滚轮缩放（X轴只调X / Y轴只调Y / 图内以鼠标为中心双向缩放）、左键二维拖动波形、
+  双击复位、阶跃指标标注叠加
 - BodeWidget：幅频/相频双子图（对数频率轴）、PM/GM/带宽标注、解析曲线与参考曲线叠加、十字线读数
 """
 import math
@@ -74,7 +75,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "十字线看读数 · 游标线上直接拖动 · 左键拖动平移 · 滚轮缩放X(Shift缩放Y) · 双击复位"
+    HINT_TEXT = "滚轮：X轴调X / Y轴调Y / 图内双向缩放 · 左键拖动波形 · 拖把手移游标 · 双击复位"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -86,6 +87,9 @@ class WaveformWidget(QWidget):
         self.paused = False
         self.y_mag = 1.0
         self.y_sm = None
+        self.y_fixed = None          # 手动设定的 Y 显示窗口 (ymin, ymax)；None 为自动缩放
+        self._y_view = None          # 最近一次绘制实际使用的 (ymin, ymax)
+        self._y_auto_span = None     # 自动 Y 参考跨度（用于限制纵向缩放范围）
 
         self.crosshair_enabled = True
         self.only_channel = None       # 若不为 None，只画该通道（用于阶跃分析专图）
@@ -97,8 +101,11 @@ class WaveformWidget(QWidget):
         self._cursor_hover = None       # 鼠标悬停在哪条游标线上
         self._active_cursor = "A"
         self._pan_active = False
+        self._pan_mode = "xy"       # 'x'（X轴上）/ 'y'（Y轴上）/ 'xy'（绘图区内二维拖动）
         self._pan_start_x = 0.0
+        self._pan_start_y = 0.0
         self._pan_start_end = 0.0
+        self._pan_start_ywin = None
 
         self.hover_pos = None           # QPointF 鼠标位置
         self.step_overlay = None        # compute_step_metrics 的结果 dict
@@ -108,6 +115,17 @@ class WaveformWidget(QWidget):
         self.setMouseTracking(True)
         self.setMinimumHeight(200)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setToolTip(
+            "滚轮缩放：\n"
+            "  · 鼠标在下方 X 轴刻度上：只缩放时间轴 X（以鼠标时刻为锚点）\n"
+            "  · 鼠标在左侧 Y 轴刻度上：只缩放幅值轴 Y（以鼠标幅值为锚点）\n"
+            "  · 鼠标在波形图内部：以鼠标位置为中心同时缩放 X 和 Y（Shift+滚轮仅缩放 Y）\n"
+            "鼠标拖动：\n"
+            "  · 按住左键拖动波形：上下左右二维平移，波形跟着鼠标走\n"
+            "  · 在 X 轴上按住左键拖动只横移，在 Y 轴上按住左键拖动只纵移\n"
+            "  · 拖到历史区自动暂停定格，拖回最右端或点「回到最新」恢复实时\n"
+            "其他：游标 A/B 把手直接按住拖动；双击 / 中键恢复默认视图"
+        )
 
     # ------------------------------------------------------------------ 工具
     MARGIN = {"l": 64, "r": 16, "t": 14, "b": 30}
@@ -144,12 +162,16 @@ class WaveformWidget(QWidget):
     def reset_scale(self):
         self.y_sm = None
         self.y_mag = 1.0
+        self.y_fixed = None
+        self._y_view = None
         self.update()
 
     def reset_view(self, span=None):
         self.view_span = float(span if span is not None else self.default_span)
         self.y_mag = 1.0
         self.y_sm = None
+        self.y_fixed = None
+        self._y_view = None
         self.set_follow_latest()
 
     def set_view_span(self, span):
@@ -299,6 +321,63 @@ class WaveformWidget(QWidget):
                 best_d = abs(pos.x() - cx)
         return best
 
+    def _zone_at(self, pos):
+        """按鼠标像素位置划分交互区：底部 X 轴带 / 左侧 Y 轴带 / 绘图区内部。"""
+        r = self._plot_rect()
+        if pos.y() > r.bottom():
+            return "x"
+        if pos.x() < r.left() and pos.y() >= 0:
+            return "y"
+        if r.contains(pos):
+            return "plot"
+        return None
+
+    def _current_y_window(self):
+        if (self._y_view is not None and self._y_view[1] > self._y_view[0]
+                and math.isfinite(self._y_view[0]) and math.isfinite(self._y_view[1])):
+            return self._y_view
+        if self.y_sm is not None and self.y_sm[1] > self.y_sm[0]:
+            return self.y_sm
+        return (-1.0, 1.0)
+
+    def _set_y_window(self, ymin, ymax):
+        self.y_fixed = (float(ymin), float(ymax))
+        self._y_view = self.y_fixed
+        base_span = self._y_auto_span
+        if base_span is None or base_span <= 0:
+            base_span = (self.y_sm[1] - self.y_sm[0]) if self.y_sm else (ymax - ymin)
+        self.y_mag = max(0.05, min(50.0, base_span / max(1e-12, self.y_fixed[1] - self.y_fixed[0])))
+
+    def _zoom_x_at(self, frac, factor):
+        """factor < 1 放大（时间窗变窄）；frac 为缩放锚点在绘图宽度中的比例（0~1）。"""
+        tv = self._time_view()
+        if tv is None:
+            return
+        t_start, t_end = tv
+        span_old = max(1e-9, t_end - t_start)
+        frac = max(0.0, min(1.0, float(frac)))
+        new_span = max(0.002, min(120.0, self.view_span * factor))
+        t_anchor = t_start + frac * span_old
+        new_end = t_anchor + (1.0 - frac) * new_span
+        self.view_span = new_span
+        self.view_end_fixed = new_end
+        last = self.state.ring.last_time()
+        self.follow_live = (new_end >= last - 1e-4)
+        self.paused = not self.follow_live
+
+    def _zoom_y_at(self, frac_from_bottom, factor):
+        """factor < 1 放大（Y 跨度变窄，波形变高）；frac_from_bottom 0=底边，1=顶边。"""
+        ymin, ymax = self._current_y_window()
+        frac = max(0.0, min(1.0, float(frac_from_bottom)))
+        span_old = max(1e-12, ymax - ymin)
+        base_span = self._y_auto_span if (self._y_auto_span and self._y_auto_span > 0) else span_old
+        min_span = max(1e-6, base_span / 50.0)
+        max_span = max(min_span * 2.0, base_span * 20.0)
+        new_span = max(min_span, min(max_span, span_old * factor))
+        v_anchor = ymin + frac * span_old
+        new_ymin = v_anchor - frac * new_span
+        self._set_y_window(new_ymin, new_ymin + new_span)
+
     def mouseMoveEvent(self, ev):
         pos = ev.position()
         r = self._plot_rect()
@@ -310,29 +389,42 @@ class WaveformWidget(QWidget):
             else:
                 self.cursor_b_t = tq
             self._emit_measure()
-            self.hover_pos = pos
+            self.hover_pos = pos if r.contains(pos) else None
             self.update()
             return
 
         if self._pan_active:
-            if r.width() > 0 and self._time_view() is not None:
+            # 波形跟随鼠标移动：向右拖 -> 窗口向过去移；向下拖 -> 显示中心值增大（曲线向下走）
+            if self._pan_mode in ("x", "xy") and r.width() > 0 and self._time_view() is not None:
                 dt_sec = -(pos.x() - self._pan_start_x) / r.width() * self.view_span
                 new_end = self._pan_start_end + dt_sec
                 last = self.state.ring.last_time()
                 self.view_end_fixed = new_end
                 self.follow_live = (new_end >= last - 1e-4)
-                if self.follow_live:
-                    self.paused = False
-                self.viewChanged.emit()
-                self.update()
+                self.paused = not self.follow_live
+            if self._pan_mode in ("y", "xy") and self._pan_start_ywin is not None and r.height() > 0:
+                y0w, y1w = self._pan_start_ywin
+                span_y = max(1e-12, y1w - y0w)
+                dv = (pos.y() - self._pan_start_y) / r.height() * span_y
+                self._set_y_window(y0w + dv, y1w + dv)
+            self.hover_pos = pos if r.contains(pos) else None
+            self.viewChanged.emit()
+            self.update()
             return
 
         hit = self._hit_cursor(pos)
         self._cursor_hover = hit
+        zone = self._zone_at(pos)
         if hit:
             self.setCursor(Qt.SizeHorCursor)
-        elif self.cursor_mode:
+        elif self.cursor_mode and zone == "plot":
             self.setCursor(Qt.CrossCursor)
+        elif zone == "x":
+            self.setCursor(Qt.SizeHorCursor)
+        elif zone == "y":
+            self.setCursor(Qt.SizeVerCursor)
+        elif zone == "plot":
+            self.setCursor(Qt.OpenHandCursor)
         else:
             self.unsetCursor()
 
@@ -362,16 +454,15 @@ class WaveformWidget(QWidget):
         return t_start + frac * (t_end - t_start)
 
     def mousePressEvent(self, ev):
-        r = self._plot_rect()
         pos = ev.position()
-        if not r.contains(pos):
-            return
+        zone = self._zone_at(pos)
 
         if ev.button() == Qt.RightButton:
-            if self.step_overlay is not None and not (self.cursor_a_t or self.cursor_b_t):
-                self.clear_step_overlay()
-            else:
-                self.clear_cursors()
+            if zone == "plot":
+                if self.step_overlay is not None and not (self.cursor_a_t or self.cursor_b_t):
+                    self.clear_step_overlay()
+                else:
+                    self.clear_cursors()
             self.update()
             return
 
@@ -380,35 +471,40 @@ class WaveformWidget(QWidget):
             return
 
         if ev.button() == Qt.LeftButton:
-            hit = self._hit_cursor(pos)
-            if hit:
-                self._drag_cursor = hit
-                self._active_cursor = hit
-                return
-            if self.cursor_mode:
-                # 点选游标：首次点放 A，第二次点放 B，之后移动离点击位置最近的那条
-                if self.cursor_a_t is None:
-                    which = "A"
-                elif self.cursor_b_t is None:
-                    which = "B"
-                else:
-                    ca = abs(self._cursor_screen_x(self.cursor_a_t, r) - pos.x())
-                    cb = abs(self._cursor_screen_x(self.cursor_b_t, r) - pos.x())
-                    which = "A" if ca <= cb else "B"
-                tq = self._x_to_time(pos.x())
-                if which == "A":
-                    self.cursor_a_t = tq
-                else:
-                    self.cursor_b_t = tq
-                self._active_cursor = which
-                self._emit_measure()
-                self.update()
-                return
-            # 普通左键按下开始平移
-            self._pan_active = True
-            self._pan_start_x = pos.x()
-            self._pan_start_end = self.current_view_end()
-            self.setCursor(Qt.ClosedHandCursor)
+            if zone == "plot":
+                hit = self._hit_cursor(pos)
+                if hit:
+                    self._drag_cursor = hit
+                    self._active_cursor = hit
+                    return
+                if self.cursor_mode:
+                    # 点选游标：首次点放 A，第二次点放 B，之后移动离点击位置最近的那条
+                    if self.cursor_a_t is None:
+                        which = "A"
+                    elif self.cursor_b_t is None:
+                        which = "B"
+                    else:
+                        r = self._plot_rect()
+                        ca = abs(self._cursor_screen_x(self.cursor_a_t, r) - pos.x())
+                        cb = abs(self._cursor_screen_x(self.cursor_b_t, r) - pos.x())
+                        which = "A" if ca <= cb else "B"
+                    tq = self._x_to_time(pos.x())
+                    if which == "A":
+                        self.cursor_a_t = tq
+                    else:
+                        self.cursor_b_t = tq
+                    self._active_cursor = which
+                    self._emit_measure()
+                    self.update()
+                    return
+            if zone in ("x", "y", "plot"):
+                self._pan_active = True
+                self._pan_mode = "xy" if zone == "plot" else zone
+                self._pan_start_x = pos.x()
+                self._pan_start_y = pos.y()
+                self._pan_start_end = self.current_view_end()
+                self._pan_start_ywin = self._current_y_window()
+                self.setCursor(Qt.ClosedHandCursor)
 
     def mouseReleaseEvent(self, ev):
         if self._drag_cursor is not None:
@@ -416,39 +512,47 @@ class WaveformWidget(QWidget):
             self._emit_measure()
         if self._pan_active:
             self._pan_active = False
-            self.unsetCursor()
+            self.viewChanged.emit()
+            zone = self._zone_at(ev.position())
+            if zone == "plot":
+                self.setCursor(Qt.OpenHandCursor)
+            elif zone == "x":
+                self.setCursor(Qt.SizeHorCursor)
+            elif zone == "y":
+                self.setCursor(Qt.SizeVerCursor)
+            else:
+                self.unsetCursor()
         self.update()
 
     def mouseDoubleClickEvent(self, ev):
         if ev.button() == Qt.LeftButton:
             self.reset_view()
+            self.viewChanged.emit()
 
     def wheelEvent(self, ev):
         dy = ev.angleDelta().y()
         if dy == 0:
             return
-        tv = self._time_view()
-        if tv is None:
-            return
-        t_start, t_end = tv
-        r = self._plot_rect()
         pos = ev.position()
-        frac = max(0.05, min(0.95, (pos.x() - r.left()) / max(1.0, r.width())))
-        if ev.modifiers() & Qt.ShiftModifier:
-            factor = 1.25 if dy > 0 else 0.8
-            self.y_mag = max(0.05, min(50.0, self.y_mag * factor))
-        else:
-            factor = (1.0 / 1.25) if dy > 0 else 1.25
-            new_span = max(0.002, min(120.0, self.view_span * factor))
-            t_mouse = t_start + frac * (t_end - t_start)
-            new_end = t_mouse + (1.0 - frac) * new_span
-            self.view_span = new_span
-            self.view_end_fixed = new_end
-            last = self.state.ring.last_time()
-            self.follow_live = (new_end >= last - 1e-4)
-            if self.follow_live and not self.paused:
-                self.follow_live = True
-            self.viewChanged.emit()
+        zone = self._zone_at(pos)
+        if zone is None:
+            return
+        r = self._plot_rect()
+        # 滚轮向上（dy>0）= 放大（窗口跨度缩小）；滚轮向下 = 缩小
+        factor = 0.8 if dy > 0 else 1.25
+        ev.accept()
+        if zone == "x":
+            if self._time_view() is not None:
+                self._zoom_x_at((pos.x() - r.left()) / max(1.0, r.width()), factor)
+        elif zone == "y":
+            self._zoom_y_at((r.bottom() - pos.y()) / max(1.0, r.height()), factor)
+        else:  # plot：默认以鼠标为锚双向缩放；Shift+滚轮保留仅缩放 Y 的习惯
+            if ev.modifiers() & Qt.ShiftModifier:
+                self._zoom_y_at((r.bottom() - pos.y()) / max(1.0, r.height()), factor)
+            else:
+                self._zoom_x_at((pos.x() - r.left()) / max(1.0, r.width()), factor)
+                self._zoom_y_at((r.bottom() - pos.y()) / max(1.0, r.height()), factor)
+        self.viewChanged.emit()
         self.update()
 
     # ------------------------------------------------------------------ 读数与游标测量
@@ -629,16 +733,22 @@ class WaveformWidget(QWidget):
         pad = (y_max - y_min) * 0.10
         y_min -= pad
         y_max += pad
-        if self.y_sm is not None and self.y_mag == 1.0:
-            a = 0.75
-            smin = self.y_sm[0] * a + y_min * (1 - a)
-            smax = self.y_sm[1] * a + y_max * (1 - a)
-            y_min, y_max = min(smin, y_min), max(smax, y_max)
-        self.y_sm = (y_min, y_max)
-        if self.y_mag != 1.0:
-            yc = 0.5 * (y_min + y_max)
-            half = 0.5 * (y_max - y_min) / self.y_mag
-            y_min, y_max = yc - half, yc + half
+        if self.y_fixed is not None:
+            # 用户手动缩放/拖动过 Y：锁定显示窗口，不随数据或时间窗变化漂移
+            y_min, y_max = self.y_fixed
+        else:
+            if self.y_sm is not None and self.y_mag == 1.0:
+                a = 0.75
+                smin = self.y_sm[0] * a + y_min * (1 - a)
+                smax = self.y_sm[1] * a + y_max * (1 - a)
+                y_min, y_max = min(smin, y_min), max(smax, y_max)
+            self.y_sm = (y_min, y_max)
+            if self.y_mag != 1.0:
+                yc = 0.5 * (y_min + y_max)
+                half = 0.5 * (y_max - y_min) / self.y_mag
+                y_min, y_max = yc - half, yc + half
+        self._y_auto_span = max(1e-9, (self.y_sm[1] - self.y_sm[0]) if self.y_sm else (y_max - y_min))
+        self._y_view = (y_min, y_max)
         y_span = max(1e-9, y_max - y_min)
 
         def mx(t):

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-上位机核心逻辑自测（不需要串口/窗口）：
+上位机核心逻辑自测（不需要串口，含无串口演示控件的鼠标交互测试）：
     python test_host.py
 覆盖：协议解析（含 JustFloat 混合流）、行分类、环形缓冲、格式化、阶跃指标、频域反推（Bode PM/GM/BW）。
 """
@@ -173,6 +173,113 @@ def test_step_metrics():
     check(not compute_step_metrics([0.0, 1.0], [0.0, 1.0]).get("ok"), "too few points -> not ok")
 
 
+def test_wave_mouse_zones():
+    """分区滚轮缩放（X轴/Y轴/图内双向锚点缩放）与左键二维/单轴拖动回归。"""
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QPointF, QPoint, Qt, QEvent
+    from PySide6.QtGui import QWheelEvent, QMouseEvent
+
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    win = m.MainWindow()
+    try:
+        win.resize(1360, 860)
+        win.show()
+        for k in range(2001):
+            t = k * 0.001
+            win.push_frame([0.0, 2.0 * math.sin(2 * math.pi * 3 * t),
+                            0.2 * math.cos(2 * math.pi * 7 * t),
+                            float("nan"), float("nan"), float("nan")], t_override=t)
+        w = win.wave
+        w.default_span = 2.0
+        w.reset_view(2.0)
+        w.repaint()
+        app.processEvents()
+        r = w._plot_rect()
+
+        def send_wheel(pos, dy=120, mod=Qt.NoModifier):
+            ev = QWheelEvent(QPointF(pos), QPointF(w.mapToGlobal(QPoint(int(pos.x()), int(pos.y())))),
+                             QPoint(0, 0), QPoint(0, dy), Qt.NoButton, mod, Qt.ScrollUpdate, False)
+            QApplication.sendEvent(w, ev)
+            w.repaint()
+
+        def send_mouse(etype, pos, btn=Qt.LeftButton, buttons=Qt.LeftButton):
+            g = w.mapToGlobal(QPoint(int(pos.x()), int(pos.y())))
+            ev = QMouseEvent(etype, QPointF(pos), QPointF(g), QPointF(g), btn, buttons, Qt.NoModifier)
+            QApplication.sendEvent(w, ev)
+
+        def y_at(py):
+            ymin, ymax = w._current_y_window()
+            return ymin + (r.bottom() - py) / r.height() * (ymax - ymin)
+
+        # X 轴滚轮只缩 X 且锚点不动
+        px = QPointF(r.left() + 0.30 * r.width(), r.bottom() + 15)
+        t0 = w._x_to_time(px.x())
+        span0 = w.view_span
+        send_wheel(px, 120)
+        check(abs(w.view_span - span0 * 0.8) < 1e-9 and abs(w._x_to_time(px.x()) - t0) < 1e-9
+              and w.y_fixed is None, "wheel on X axis zooms only X around mouse time")
+
+        # Y 轴滚轮只缩 Y 且幅值锚点不动
+        py = QPointF(r.left() - 25, r.top() + 0.35 * r.height())
+        v0 = y_at(py.y())
+        sx0 = w.view_span
+        send_wheel(py, -120)
+        check(abs(w.view_span - sx0) < 1e-12 and w.y_fixed is not None
+              and abs(y_at(py.y()) - v0) < 1e-9, "wheel on Y axis zooms only Y around mouse value")
+
+        # 图内滚轮双向缩放，时间与幅值锚点都不动
+        pc = QPointF(r.left() + 0.42 * r.width(), r.top() + 0.6 * r.height())
+        tc0, vc0, xs0 = w._x_to_time(pc.x()), y_at(pc.y()), w.view_span
+        ys0 = w._y_view[1] - w._y_view[0]
+        send_wheel(pc, 120)
+        check(w.view_span < xs0 and (w._y_view[1] - w._y_view[0]) < ys0
+              and abs(w._x_to_time(pc.x()) - tc0) < 1e-9 and abs(y_at(pc.y()) - vc0) < 1e-9,
+              "wheel inside plot zooms X&Y centered on mouse cursor")
+
+        # 图内二维拖动波形：右下拖 -> 窗口移向历史 + Y 中心值增大，暂停按钮同步
+        p0 = QPointF(r.left() + 0.5 * r.width(), r.top() + 0.5 * r.height())
+        end0, yw0 = w.current_view_end(), w._current_y_window()
+        send_mouse(QEvent.MouseButtonPress, p0)
+        p1 = QPointF(p0.x() + 120.0, p0.y() + 50.0)
+        send_mouse(QEvent.MouseMove, p1)
+        send_mouse(QEvent.MouseButtonRelease, p1, Qt.LeftButton, Qt.NoButton)
+        exp_end = end0 - 120.0 / r.width() * w.view_span
+        exp_dv = 50.0 / r.height() * (yw0[1] - yw0[0])
+        check(abs(w.view_end_fixed - exp_end) < 1e-6 and abs(w.y_fixed[0] - yw0[0] - exp_dv) < 1e-9
+              and w.paused and win.btn_pause.text() == "继续",
+              "left drag inside plot pans X and Y with cursor & syncs pause button")
+
+        # X 轴拖动只横移，Y 轴拖动只纵移
+        yfix = w.y_fixed
+        px0 = QPointF(r.left() + 200, r.bottom() + 12)
+        send_mouse(QEvent.MouseButtonPress, px0)
+        send_mouse(QEvent.MouseMove, QPointF(px0.x() - 60, px0.y() + 80))
+        send_mouse(QEvent.MouseButtonRelease, QPointF(px0.x() - 60, px0.y() + 80), Qt.LeftButton, Qt.NoButton)
+        ok_x = (w.y_fixed == yfix)
+        xe, xs = w.view_end_fixed, w.view_span
+        py0 = QPointF(r.left() - 30, r.top() + 100)
+        send_mouse(QEvent.MouseButtonPress, py0)
+        send_mouse(QEvent.MouseMove, QPointF(py0.x() - 50, py0.y() - 40))
+        send_mouse(QEvent.MouseButtonRelease, QPointF(py0.x() - 50, py0.y() - 40), Qt.LeftButton, Qt.NoButton)
+        check(ok_x and w.view_end_fixed == xe and w.view_span == xs,
+              "drag on X axis moves X only; drag on Y axis moves Y only")
+
+        # 双击复位
+        send_mouse(QEvent.MouseButtonDblClick, p0, Qt.LeftButton, Qt.NoButton)
+        check(w.view_span == w.default_span and w.y_fixed is None and w.follow_live
+              and not w.paused and win.btn_pause.text() == "暂停",
+              "double-click resets zoom, pan and pause state")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 def test_bode_analysis():
     from pmsm_analysis import analytic_T, make_log_freqs
     # 1) 解析 T 反推 L 往返校验（脱离仓库环境也可独立运行）
@@ -212,5 +319,6 @@ if __name__ == "__main__":
     test_stream_parser()
     test_step_metrics()
     test_bode_analysis()
+    test_wave_mouse_zones()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)
