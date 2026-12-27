@@ -46,7 +46,7 @@
 | 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
 | 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
 | 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
-| 10 | 上位机（Windows 桌面 exe：实时波形 / 参数阶跃 / Bode 频域自验证） | [`host/`](host/) | 🚧 v0.3.1（单文件 exe 免安装，PySide6 纯自绘）：十字虚线读数、Simulink 免修饰键拖拽游标、分区滚轮缩放（X轴调X/Y轴调Y/图内锚点双向缩放）+ 左键二维拖动波形、VOFA+ 式历史时间轴；PI 参数下发回读 + 阶跃 σ/tr/ts 自动算；JustFloat 与文本/日志混解 + Bode 面板（PM/GM/带宽），待 A 板上板联调 |
+| 10 | 上位机（Windows 桌面 exe：实时波形 / 参数阶跃 / Bode 频域自验证） | [`host/`](host/) | 🚧 v0.3.2（单文件 exe 免安装，PySide6 纯自绘）：十字虚线读数、Simulink 免修饰键拖拽游标、分区滚轮缩放（X轴调X/Y轴调Y/图内锚点双向缩放）+ 左键二维拖动波形、示波器式 STOP 停止采集 + VOFA+ 历史时间轴；PI 参数下发回读 + 阶跃 σ/tr/ts 自动算；JustFloat 与文本/日志混解 + Bode 面板（PM/GM/带宽），待 A 板上板联调 |
 
 ---
 

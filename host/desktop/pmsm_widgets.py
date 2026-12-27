@@ -123,7 +123,7 @@ class WaveformWidget(QWidget):
             "鼠标拖动：\n"
             "  · 按住左键拖动波形：上下左右二维平移，波形跟着鼠标走\n"
             "  · 在 X 轴上按住左键拖动只横移，在 Y 轴上按住左键拖动只纵移\n"
-            "  · 拖到历史区自动暂停定格，拖回最右端或点「回到最新」恢复实时\n"
+            "  · 拖到历史区自动停止采集并定格（示波器 STOP），拖回最右端或点「回到最新」恢复采集\n"
             "其他：游标 A/B 把手直接按住拖动；双击 / 中键恢复默认视图"
         )
 
@@ -136,13 +136,18 @@ class WaveformWidget(QWidget):
                       max(10.0, self.height() - m["t"] - m["b"]))
 
     def set_paused(self, flag):
-        self.paused = bool(flag)
-        if self.paused:
-            self.view_end_fixed = self.current_view_end()
+        flag = bool(flag)
+        if flag and not self.paused:
+            end_now = self.current_view_end()   # 先取当前实时右边界，再置 paused 标志，避免被旧 view_end_fixed 覆盖
+            self.paused = True
+            self.view_end_fixed = end_now
             self.follow_live = False
-        else:
+        elif not flag and self.paused:
+            self.paused = False
             self.follow_live = True
             self.view_end_fixed = self.state.ring.last_time() if len(self.state.ring) else 0.0
+        else:
+            self.paused = flag
         self.viewChanged.emit()
         self.update()
 

@@ -280,6 +280,82 @@ def test_wave_mouse_zones():
         app.processEvents()
 
 
+def test_pause_stops_acquisition():
+    """示波器 STOP 语义：暂停时停止写入采样数据，但日志/回执仍处理；恢复后时间无缝衔接。"""
+    import time
+    from PySide6.QtWidgets import QApplication
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    win = m.MainWindow()
+    try:
+        win.time_base = "rate"
+        win.fs = 1000.0
+        for k in range(200):
+            win.push_frame([0.0, float(k), 0.0, 0.0, 0.0, 24.0])
+        n0, f0, t_last0 = len(win.ring), win.frames, win.ring.last_time()
+        check(n0 == 200 and f0 == 200, "initial 200 frames pushed into ring")
+
+        # 开启记录，验证暂停期间也不写记录
+        win.toggle_record()
+        rec0 = len(win.rec_rows)
+
+        win.toggle_pause()
+        check(win.paused and win.wave.paused and win.btn_pause.text() == "继续"
+              and not win.pill_paused.isHidden() and "STOP" in win.pill_paused.text(),
+              "pause button enters oscilloscope STOP state")
+
+        # 模拟暂停期间大量采样帧到达（串口解析出的 vals 与直接 push_frame）
+        for k in range(500):
+            win.push_frame([9.0, 999.0, 0.0, 0.0, 0.0, 24.0])
+        for _ in range(20):
+            win.handle_event("vals", [8.0, 888.0, 0.0, 0.0, 0.0, 24.0])
+        # 同时穿插日志与参数回执，必须照常处理
+        win.handle_line("state=FAULT")
+        win.handle_line("PARAM Kp=1.25 Ki=2000 Kpd=0.5 Kid=1508 Ilim=10")
+
+        check(len(win.ring) == n0 and win.frames == f0 and abs(win.ring.last_time() - t_last0) < 1e-12,
+              "STOP: ring buffer and frame counter completely frozen (no new samples accepted)")
+        check(len(win.rec_rows) == rec0, "STOP: recording rows not appended while paused")
+        check(abs(win.latest[1] - 199.0) < 1e-9, "STOP: latest channel readout stays frozen")
+        check(win.mcu_state == "FAULT" and abs(win._param_rows["Kp"].value() - 1.25) < 1e-6,
+              "STOP: serial log lines and PARAM replies still processed (link stays synced)")
+
+        # 恢复采集：rate 时基时间戳紧接上一帧 1/fs，不跳变、不重叠
+        win.toggle_pause()
+        check(not win.paused and not win.wave.paused and win.btn_pause.text() == "暂停",
+              "RUN: acquisition resumed")
+        win.push_frame([0.0, 42.0, 0.0, 0.0, 0.0, 24.0])
+        t_new = win.ring.last_time()
+        check(abs((t_new - t_last0) - 0.001) < 1e-9 and abs(win.ring.ch[1][-1] - 42.0) < 1e-9,
+              "RUN: resumed sample time seamlessly continues at last_t + 1/fs")
+        win.toggle_record()   # 停止记录
+
+        # wall 时基：暂停期间的墙钟间隔被扣除，恢复后时间差远小于暂停时长
+        win.time_base = "wall"
+        win._t0 = time.perf_counter() - win.ring.last_time()
+        win.toggle_pause()
+        time.sleep(0.18)
+        win.toggle_pause()
+        win.push_frame([0.0, 43.0, 0.0, 0.0, 0.0, 24.0])
+        t_before_pause = win.ring.t[-2]
+        dt_wall = win.ring.last_time() - t_before_pause
+        check(dt_wall < 0.08, "RUN (wall timebase): pause duration excluded from timeline (dt=%.4f s)" % dt_wall)
+
+        # 时间轴拖到历史段也会触发停止采集；拉回最右恢复
+        win._on_timeline_scroll(100)
+        check(win.paused, "timeline scroll to history enters STOP acquisition state")
+        win._on_timeline_scroll(10000)
+        check(not win.paused and win.wave.follow_live, "timeline scroll back to far right resumes live acquisition")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 def test_bode_analysis():
     from pmsm_analysis import analytic_T, make_log_freqs
     # 1) 解析 T 反推 L 往返校验（脱离仓库环境也可独立运行）
@@ -320,5 +396,6 @@ if __name__ == "__main__":
     test_step_metrics()
     test_bode_analysis()
     test_wave_mouse_zones()
+    test_pause_stops_acquisition()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)

@@ -3,7 +3,7 @@
 PMSM 电流环上位机（桌面版 v0.3，PySide6）
 
 功能页签：
-1. 实时波形：十字虚线横纵轴读数、Simulink 式可拖拽游标 A/B、暂停与 VOFA+ 风格历史时间轴、
+1. 实时波形：十字虚线横纵轴读数、Simulink 式可拖拽游标 A/B、示波器式停止采集(STOP)与历史时间轴、
    分区滚轮缩放（X轴调X / Y轴调Y / 图内以鼠标为中心双向缩放）、左键二维拖动波形、双击复位；
    上行兼容 JustFloat 二进制与 FireWater / name=value 文本混合流，日志行不误计解析错误。
 2. 参数与阶跃：Kp/Ki/Kpd/Kid/Ilim 下发与回执同步、阶跃测试自动计算超调 σ%、上升 tr、
@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.3.1"
+APP_VER = "v0.3.2"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -329,7 +329,9 @@ class MainWindow(QMainWindow):
         self.win_sec = 2.0
         self.fs = 1000.0
         self.time_base = "rate"
-        self.paused = False
+        self.paused = False              # True = 示波器 STOP（停止采集），False = RUN
+        self._pause_wall_t = 0.0        # 进入暂停时的墙钟时刻（用于恢复时补偿时间轴）
+        self.paused_dropped = 0         # 暂停期间被丢弃的采样帧数
         self.frames = 0
         self.errors = 0
         self.log_lines = 0
@@ -554,6 +556,7 @@ class MainWindow(QMainWindow):
         self.win_combo.currentIndexChanged.connect(self._on_win_changed)
         row.addWidget(self.win_combo, 1)
         self.btn_pause = QPushButton("暂停")
+        self.btn_pause.setToolTip("停止采集 (STOP)：像示波器一样停止接收新数据并冻结波形（串口日志与命令回执仍正常接收）")
         self.btn_pause.clicked.connect(self.toggle_pause)
         row.addWidget(self.btn_pause)
         l.addLayout(row)
@@ -736,7 +739,7 @@ class MainWindow(QMainWindow):
         tl.setContentsMargins(12, 2, 12, 8)
         tl.setSpacing(8)
         self.btn_latest = QPushButton("回到最新")
-        self.btn_latest.setToolTip("恢复自动跟随最新数据并退出暂停")
+        self.btn_latest.setToolTip("恢复采集并自动跟随最新数据（退出停止状态）")
         self.btn_latest.clicked.connect(self.resume_live)
         tl.addWidget(self.btn_latest)
         self.timeline = QScrollBar(Qt.Horizontal)
@@ -744,7 +747,7 @@ class MainWindow(QMainWindow):
         self.timeline.setValue(10000)
         self.timeline.setSingleStep(50)
         self.timeline.setPageStep(1000)
-        self.timeline.setToolTip("左右拖动查看历史波形（拖动后自动进入回看暂停；拉到最右回到实时）")
+        self.timeline.setToolTip("左右拖动查看历史波形（拖动后停止采集并定格在该时间段；拉到最右恢复实时采集）")
         self.timeline.valueChanged.connect(self._on_timeline_scroll)
         tl.addWidget(self.timeline, 1)
         self.tl_label = QLabel("t_end = —")
@@ -1221,6 +1224,11 @@ class MainWindow(QMainWindow):
                 val.setText(txt)
 
     def push_frame(self, vals, t_override=None):
+        if self.paused:
+            # 示波器 STOP：停止采集。新到采样直接丢弃，不写环形缓冲、不更新数值、不进记录。
+            # 串口字节仍由解析线程照常读取分帧（日志/参数/PONG 照常处理），不会堵串口或失步。
+            self.paused_dropped += 1
+            return
         if not vals:
             return
         if t_override is not None:
@@ -1361,6 +1369,10 @@ class MainWindow(QMainWindow):
         if not self.connected and not self.demo:
             self.toggle_demo()
             self.log("未连接硬件，已自动进入演示模式执行阶跃测试。")
+        if self.paused:
+            # 停止采集状态下无法采到阶跃响应，自动恢复实时采集
+            self.resume_live()
+            self.log("当前处于停止采集 (STOP) 状态，已自动恢复采集以执行阶跃测试。")
 
         ch_idx = self.step_ch_combo.currentData()
         self._step_pending_ch = int(ch_idx) if ch_idx is not None else 1
@@ -1906,6 +1918,11 @@ class MainWindow(QMainWindow):
         if not self.demo:
             return
         now = time.perf_counter()
+        if self.paused:
+            # 停止采集时演示信号源时间也冻结，恢复采集后波形时间无缝衔接
+            self._demo_last = now
+            self._demo_acc = 0.0
+            return
         self._demo_acc += now - self._demo_last
         self._demo_last = now
         if self._demo_acc > 0.15:
@@ -2140,16 +2157,10 @@ class MainWindow(QMainWindow):
         idx = self.win_combo.currentData()
         self.wave.reset_view(float(idx) if idx else 5.0)
         self.win_sec = self.wave.view_span
-        self.paused = False
-        self.btn_pause.setText("暂停")
-        self.pill_paused.setVisible(False)
         self._sync_timeline_from_wave()
 
     def resume_live(self):
-        self.paused = False
-        self.btn_pause.setText("暂停")
-        self.pill_paused.setVisible(False)
-        self.wave.set_follow_latest()
+        self.wave.set_follow_latest()   # 内部发出 viewChanged，由 _sync_timeline_from_wave 统一恢复采集
         self._sync_timeline_from_wave()
 
     def _on_wave_hover(self, s):
@@ -2175,11 +2186,23 @@ class MainWindow(QMainWindow):
         self.timeline.setValue(int(round(frac * 10000)))
         self._syncing_scroll = False
 
-        # 拖动/滚轮离开实时区时同步主窗口暂停标志与按钮文字，避免按钮状态打架
+        # 暂停/回看状态同步：w.paused 为 True 即示波器 STOP（停止采集）
+        was_paused = self.paused
         self.paused = bool(w.paused)
-        self.btn_pause.setText("继续" if w.paused else "暂停")
+        if self.paused and not was_paused:
+            self._pause_wall_t = time.perf_counter()
+            self.fps = 0.0
+            self.stat_fps.setText("0 Hz")
+        elif was_paused and not self.paused:
+            # 墙钟时基补偿暂停期间流逝的时间，恢复后时间戳紧接上一帧不跳变
+            self._t0 += time.perf_counter() - self._pause_wall_t
+        self.btn_pause.setText("继续" if self.paused else "暂停")
+        self.btn_pause.setToolTip(
+            "恢复采集 (RUN)：重新接收并记录新数据，回到实时波形（暂停期间的数据未采集）"
+            if self.paused else
+            "停止采集 (STOP)：像示波器一样停止接收新数据并冻结波形（串口日志与命令回执仍正常接收）")
         show_pill = w.paused or not w.follow_live
-        self.pill_paused.setText("回看历史/已暂停")
+        self.pill_paused.setText("STOP · 已停止采集" if w.paused else "回看历史（仍在采集）")
         self.pill_paused.setVisible(show_pill)
 
     def _on_timeline_scroll(self, val):
@@ -2188,17 +2211,8 @@ class MainWindow(QMainWindow):
         lo, hi = self.wave.visible_span_limits()
         t_new_end = lo + (val / 10000.0) * (hi - lo)
         self.wave.view_end_fixed = t_new_end
-        if val >= 9995:
-            # 拉到最右：回到实时跟随（保持暂停状态由用户显式控制）
-            self.wave.follow_live = True
-            if not self.paused:
-                self.wave.paused = False
-        else:
-            self.wave.follow_live = False
-            self.wave.paused = True
-            self.paused = True
-            self.btn_pause.setText("继续")
-        self.wave.viewChanged.emit()
+        # 拉到最右恢复采集与实时跟随；拉到历史段则停止采集并定格该窗口
+        self.wave.set_paused(val < 9995)
         self.wave.update()
 
     def _on_win_changed(self, idx):
@@ -2222,12 +2236,8 @@ class MainWindow(QMainWindow):
         self.pill_fs.setText("采样率 %d Hz" % val)
 
     def toggle_pause(self):
-        self.wave.set_paused(not self.wave.paused)
-        self.paused = self.wave.paused
-        self.btn_pause.setText("继续" if self.paused else "暂停")
-        self.pill_paused.setText("已暂停（数据仍后台采集，可回看）" if self.paused else "")
-        self.pill_paused.setVisible(self.paused)
-        self._sync_timeline_from_wave()
+        # set_paused 会同步冻结/释放视窗并发出 viewChanged，统一刷新采集开关与界面状态
+        self.wave.set_paused(not self.paused)
         self.wave.update()
 
     # ================================================================== 定时刷新与设置
