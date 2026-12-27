@@ -27,3 +27,6 @@ mcu/MDK-ARM/pmsm_cubemx/
 mcu/MDK-ARM/DebugConfig/
 mcu/MDK-ARM/*.uvguix.*
 mcu/tests/out/
+
+# local preview artifacts
+*.miora
