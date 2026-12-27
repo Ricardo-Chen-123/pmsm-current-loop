@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.4.0"
+APP_VER = "v0.4.1"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -914,6 +914,7 @@ class MainWindow(QMainWindow):
         sh.addWidget(b_rst)
         scv.addLayout(sh)
         self.step_wave = WaveformWidget(self)
+        self.step_wave.stop_on_pan = False   # 阶跃专图平移/拖零线只改本地视图，绝不暂停主采集或卡死刷新
         self.step_wave.relative_time = True
         self.step_wave.view_span = 1.0
         self.step_wave.default_span = 1.0
@@ -1489,6 +1490,7 @@ class MainWindow(QMainWindow):
         disp_lo, disp_hi = self._step_disp_range(m)
         self.step_wave.step_overlay = m
         self.step_wave.zero_t = m["t0"]
+        self.step_wave.zero_offset = 0.0
         self.step_wave.view_span = max(0.0005, disp_hi - disp_lo)
         self.step_wave.view_end_fixed = disp_hi
         self.step_wave.follow_live = False
@@ -1527,6 +1529,7 @@ class MainWindow(QMainWindow):
             self.step_wave.y_fixed = None
             self.step_wave.y_sm = None
             self.step_wave.zero_t = m["t0"]
+            self.step_wave.zero_offset = 0.0
             self.step_wave.step_overlay = m
             self.step_wave.set_view_window(hi, hi - lo)
             self.step_wave.update()
@@ -2270,9 +2273,8 @@ class MainWindow(QMainWindow):
                 # 实时滚动时同步底部滚动条位置与 t_end 标签（不触发 setValue 回调）
                 self._sync_timeline_from_wave()
         elif cur_tab == 1:
-            # 参数与阶跃页：阶跃图跟随实时时必须定时重绘（无需鼠标在图上移动才刷新）
-            if not self.step_wave.paused:
-                self.step_wave.update()
+            # 参数与阶跃页：无论实时跟随还是定格分析阶跃，都定时重绘，保证十字线/拖动即时响应
+            self.step_wave.update()
         self.dirty = False
 
     def _on_stats(self):

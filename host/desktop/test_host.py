@@ -562,6 +562,132 @@ def test_step_live_follow_and_large_window():
         app.processEvents()
 
 
+def test_zero_line_drag_never_pauses():
+    """拖动紫色零参考线/底部 0 刻度只移动时间原点：实时与阶跃页都不暂停、不卡死刷新。"""
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QPointF, QPoint, Qt, QEvent
+    from PySide6.QtGui import QMouseEvent
+
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    def send_mouse(w, etype, pos, btn=Qt.LeftButton, btns=Qt.LeftButton):
+        ev = QMouseEvent(etype, QPointF(pos), QPointF(w.mapToGlobal(QPoint(int(pos.x()), int(pos.y())))),
+                         btn, btns, Qt.NoModifier)
+        QApplication.sendEvent(w, ev)
+        app.processEvents()
+
+    win = m.MainWindow()
+    try:
+        win.resize(1360, 860)
+        win.show()
+        t_now = 0.0
+        for k in range(3001):
+            t_now = k * 0.001
+            win.push_frame([1.0, 2.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        w = win.wave
+        w.reset_view(2.0)
+        app.processEvents()
+        r = w._plot_rect()
+
+        # 1) 实时波形：按住紫色零线向左拖 200 px —— 不触发 STOP，主采集与演示继续
+        xz0 = w._zero_screen_x()
+        p0 = QPointF(xz0, r.top() + 0.4 * r.height())
+        send_mouse(w, QEvent.MouseButtonPress, p0)
+        check(w._zero_drag_active and not w._pan_active, "zero line hit starts dedicated zero drag, not pan")
+        p1 = QPointF(xz0 - 200.0, p0.y())
+        send_mouse(w, QEvent.MouseMove, p1)
+        send_mouse(w, QEvent.MouseButtonRelease, p1, Qt.LeftButton, Qt.NoButton)
+        exp_dx = -200.0
+        xz_after = w._zero_screen_x()
+        check(not win.paused and not w.paused and w.follow_live and win.btn_pause.text() == "暂停",
+              "dragging purple zero line left in live wave does NOT pause acquisition")
+        check(abs((xz_after - xz0) - exp_dx) < 0.5 and abs(w._zero_time() - (t_now + (xz_after - xz0) / r.width() * w.view_span)) < 1e-6,
+              "zero line follows mouse horizontally and moves left by 200 px")
+
+        # 松手后继续来新数据：零线停留在拖放后的屏幕位置，不弹回右边界
+        for k in range(3001, 3301):
+            t_now = k * 0.001
+            win.push_frame([1.0, 2.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        check(abs(w._zero_screen_x() - xz_after) < 0.5 and abs(w._zero_time() - (t_now + w.zero_offset)) < 1e-6,
+              "after release, moved zero line keeps its screen position while new samples arrive")
+
+        # 底部 X 轴上的紫色 0 刻度处按住拖动同样只移零点
+        px_ax = QPointF(w._zero_screen_x(), r.bottom() + 10)
+        send_mouse(w, QEvent.MouseButtonPress, px_ax)
+        send_mouse(w, QEvent.MouseMove, QPointF(px_ax.x() + 80.0, px_ax.y()))
+        send_mouse(w, QEvent.MouseButtonRelease, QPointF(px_ax.x() + 80.0, px_ax.y()), Qt.LeftButton, Qt.NoButton)
+        check(not win.paused and not w.paused and abs(w._zero_screen_x() - (px_ax.x() + 80.0)) < 0.5,
+              "dragging 0 tick label on X axis also moves zero without pausing")
+
+        # STOP 状态下拖零线也不会误恢复采集
+        win.toggle_pause()
+        check(win.paused, "manual pause still enters STOP")
+        zt_before = w.zero_t
+        pz = QPointF(w._zero_screen_x(), r.top() + 30)
+        send_mouse(w, QEvent.MouseButtonPress, pz)
+        send_mouse(w, QEvent.MouseMove, QPointF(pz.x() - 60.0, pz.y()))
+        send_mouse(w, QEvent.MouseButtonRelease, QPointF(pz.x() - 60.0, pz.y()), Qt.LeftButton, Qt.NoButton)
+        check(win.paused and w.paused and w.zero_t < zt_before - 1e-6,
+              "dragging zero line while STOP shifts zero_t but keeps STOP active")
+        win.resume_live()
+        check(not win.paused and w.zero_offset == 0.0 and abs(w._zero_time() - w.state.ring.last_time()) < 1e-9,
+              "resume_live restores zero to right edge")
+
+        # 2) 参数与阶跃图：拖零线到图中央 -> 不暂停演示，波形继续往前跑，重绘定时器持续刷新
+        win.tabs.setCurrentIndex(1)
+        sw = win.step_wave
+        win.resume_step_live(span=2.0)
+        for k in range(3301, 3601):
+            t_now = k * 0.001
+            win.push_frame([2.0 if k % 400 < 200 else 0.0] * 2 + [0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        app.processEvents()
+        rs = sw._plot_rect()
+        end0 = sw.current_view_end()
+        xz_s = sw._zero_screen_x()
+        ps0 = QPointF(xz_s, rs.top() + 0.3 * rs.height())
+        send_mouse(sw, QEvent.MouseButtonPress, ps0)
+        target_x = rs.left() + 0.5 * rs.width()
+        ps1 = QPointF(target_x, ps0.y())
+        send_mouse(sw, QEvent.MouseMove, ps1)
+        send_mouse(sw, QEvent.MouseButtonRelease, ps1, Qt.LeftButton, Qt.NoButton)
+        check(not win.paused and not sw.paused and sw.follow_live,
+              "dragging zero line in step plot never pauses main acquisition or step plot")
+
+        t_before_frames = win.frames
+        for k in range(3601, 4101):
+            t_now = k * 0.001
+            win.push_frame([2.0 if k % 400 < 200 else 0.0] * 2 + [0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        win.dirty = True
+        win._on_repaint()   # 无鼠标移动，仅定时重绘
+        app.processEvents()
+        check(sw.current_view_end() > end0 + 0.4 and win.frames == t_before_frames + 500
+              and abs(sw._zero_screen_x() - target_x) < 0.5 and not win.paused,
+              "step plot keeps scrolling after zero-line drag without mouse movement")
+
+        # 3) 阶跃图上普通左键拖入历史：只脱离本地跟随，不置 sw.paused（避免重绘被冻结），不停演示
+        p_else = QPointF(rs.left() + 0.2 * rs.width(), rs.top() + 0.5 * rs.height())
+        # 确保不在零线附近
+        if abs(p_else.x() - sw._zero_screen_x()) < 20:
+            p_else.setX(p_else.x() + 60)
+        end_before_pan = sw.current_view_end()
+        send_mouse(sw, QEvent.MouseButtonPress, p_else)
+        send_mouse(sw, QEvent.MouseMove, QPointF(p_else.x() + 100.0, p_else.y()))
+        send_mouse(sw, QEvent.MouseButtonRelease, QPointF(p_else.x() + 100.0, p_else.y()), Qt.LeftButton, Qt.NoButton)
+        check(not sw.paused and not sw.follow_live and not win.paused and sw.current_view_end() < end_before_pan,
+              "panning step plot into history freezes only local view without setting paused or stopping demo")
+        win._on_repaint()
+        app.processEvents()
+        check(not sw.paused, "step plot still repaints after local history pan")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 if __name__ == "__main__":
     test_parse()
     test_ring()
@@ -574,5 +700,6 @@ if __name__ == "__main__":
     test_pause_stops_acquisition()
     test_relative_zero_time_and_stop_zoom()
     test_step_live_follow_and_large_window()
+    test_zero_line_drag_never_pauses()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)

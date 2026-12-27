@@ -98,7 +98,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "滚轮缩放 · 左键拖动 · 双击复位 · 横轴:相对零点秒数"
+    HINT_TEXT = "滚轮缩放 · 拖动紫0线/0刻度只移零点(不暂停) · 双击复位 · 横轴:相对零点秒数"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -110,7 +110,14 @@ class WaveformWidget(QWidget):
         self.view_end_offset = 0.0   # 实时跟随下滚轮锚点缩放产生的右边界相对偏移（通常为 0）
         self.paused = False
         self.relative_time = True     # VOFA+ 式零点相对时间轴：0 为参考零点，负数为过去
-        self.zero_t = None            # STOP 时锚定的内部零点时间戳；None 时跟随实时末端
+        self.zero_t = None            # STOP/定格时锚定的内部零点时间戳
+        self.zero_offset = 0.0        # 实时模式下零参考线相对最新时刻的偏移（拖动零刻度线调整，不影响采集）
+        self.stop_on_pan = True       # False 时（如阶跃分析图）平移只改本地视窗，绝不置 paused
+        self._zero_drag_active = False
+        self._zero_hover = False
+        self._zero_drag_start_x = 0.0
+        self._zero_drag_start_offset = 0.0
+        self._zero_drag_start_zero_t = 0.0
         self.y_mag = 1.0
         self.y_sm = None
         self.y_fixed = None          # 手动设定的 Y 显示窗口 (ymin, ymax)；None 为自动缩放
@@ -160,12 +167,14 @@ class WaveformWidget(QWidget):
             self.view_end_fixed = end_now
             self.follow_live = False
             self.view_end_offset = 0.0
+            self.zero_offset = 0.0
             self.zero_t = last                  # 零点锚定在 STOP 时刻的最新数据时刻
         elif not flag and self.paused:
             self.paused = False
             self.follow_live = True
             self.view_end_fixed = last
             self.view_end_offset = 0.0
+            self.zero_offset = 0.0
             self.zero_t = last
         else:
             self.paused = flag
@@ -179,18 +188,20 @@ class WaveformWidget(QWidget):
         return last + self.view_end_offset
 
     def _zero_time(self):
-        """显示坐标 0 对应的内部时间戳：实时跟随为最新时刻，STOP/回看为冻结零点。"""
+        """显示坐标 0 对应的内部时间戳：实时跟随为最新时刻+zero_offset，STOP/回看为冻结零点。"""
         if not self.relative_time:
             return 0.0
         if (self.paused or not self.follow_live) and self.zero_t is not None:
             return self.zero_t
-        return self.state.ring.last_time() if len(self.state.ring) else 0.0
+        last = self.state.ring.last_time() if len(self.state.ring) else 0.0
+        return last + self.zero_offset
 
     def set_follow_latest(self):
         self.paused = False
         self.follow_live = True
         self.view_end_fixed = self.state.ring.last_time() if len(self.state.ring) else 0.0
         self.view_end_offset = 0.0
+        self.zero_offset = 0.0
         self.zero_t = self.view_end_fixed
         self.viewChanged.emit()
         self.update()
@@ -358,6 +369,26 @@ class WaveformWidget(QWidget):
                 best_d = abs(pos.x() - cx)
         return best
 
+    def _zero_screen_x(self):
+        r = self._plot_rect()
+        tv = self._time_view()
+        if tv is None or not self.relative_time:
+            return None
+        t_start, t_end = tv
+        return r.left() + (self._zero_time() - t_start) / max(1e-12, t_end - t_start) * r.width()
+
+    def _hit_zero_line(self, pos):
+        """命中紫色零参考线（图内 ±6 px）或底部紫色短标/0 刻度数字（±14 px）。"""
+        xz = self._zero_screen_x()
+        if xz is None:
+            return False
+        r = self._plot_rect()
+        if r.top() - 4 <= pos.y() <= r.bottom() + 2 and abs(pos.x() - xz) <= 6.0:
+            return True
+        if r.bottom() < pos.y() <= r.bottom() + 28 and abs(pos.x() - xz) <= 14.0:
+            return True
+        return False
+
     def _zone_at(self, pos):
         """按鼠标像素位置划分交互区：底部 X 轴带 / 左侧 Y 轴带 / 绘图区内部。"""
         r = self._plot_rect()
@@ -420,6 +451,18 @@ class WaveformWidget(QWidget):
         pos = ev.position()
         r = self._plot_rect()
 
+        if self._zero_drag_active:
+            # 只移动零点参考线位置（相对时间原点），绝不修改 paused / follow_live，演示与采集继续跑
+            dt_shift = (pos.x() - self._zero_drag_start_x) / max(1.0, r.width()) * self.view_span
+            if self.paused or not self.follow_live:
+                self.zero_t = self._zero_drag_start_zero_t + dt_shift
+            else:
+                self.zero_offset = self._zero_drag_start_offset + dt_shift
+            self.hover_pos = pos if r.contains(pos) else None
+            self.viewChanged.emit()
+            self.update()
+            return
+
         if self._drag_cursor is not None:
             tq = self._x_to_time(pos.x())
             if self._drag_cursor == "A":
@@ -439,17 +482,26 @@ class WaveformWidget(QWidget):
                 last = self.state.ring.last_time()
                 self.view_end_fixed = new_end
                 if self.paused or not self.follow_live:
-                    # STOP/回看态平移只移动视窗，永不自动解除 STOP
-                    pass
+                    # 已冻结/回看态平移只移动视窗，永不自动解除
+                    if not self.stop_on_pan and self.zero_t is None:
+                        self.zero_t = last
                 elif new_end < last - 1e-4:
-                    # 实时态向左拖入历史：自动 STOP 并锚定零点，向右拖回也不自动恢复
-                    self.follow_live = False
-                    self.paused = True
-                    self.view_end_offset = 0.0
-                    self.zero_t = last
+                    # 实时态向左拖入历史
+                    if self.stop_on_pan:
+                        self.follow_live = False
+                        self.paused = True
+                        self.view_end_offset = 0.0
+                        self.zero_t = last
+                    else:
+                        # 阶跃分析图：仅本地视窗脱离跟随，不置 paused、不停主采集，重绘继续
+                        self.follow_live = False
+                        self.view_end_offset = 0.0
+                        self.zero_t = self._zero_time()
                 else:
-                    self.view_end_fixed = last
-                    self.view_end_offset = 0.0
+                    self.view_end_offset = new_end - last if not self.stop_on_pan else 0.0
+                    if self.stop_on_pan:
+                        self.view_end_fixed = last
+                        self.view_end_offset = 0.0
             if self._pan_mode in ("y", "xy") and self._pan_start_ywin is not None and r.height() > 0:
                 y0w, y1w = self._pan_start_ywin
                 span_y = max(1e-12, y1w - y0w)
@@ -462,8 +514,9 @@ class WaveformWidget(QWidget):
 
         hit = self._hit_cursor(pos)
         self._cursor_hover = hit
+        self._zero_hover = False if hit else self._hit_zero_line(pos)
         zone = self._zone_at(pos)
-        if hit:
+        if hit or self._zero_hover:
             self.setCursor(Qt.SizeHorCursor)
         elif self.cursor_mode and zone == "plot":
             self.setCursor(Qt.CrossCursor)
@@ -484,9 +537,10 @@ class WaveformWidget(QWidget):
         self.update()
 
     def leaveEvent(self, ev):
-        if self._drag_cursor is None and not self._pan_active:
+        if self._drag_cursor is None and not self._pan_active and not self._zero_drag_active:
             self.hover_pos = None
             self._cursor_hover = None
+            self._zero_hover = False
             self.unsetCursor()
             self.hoverInfo.emit("")
             self.update()
@@ -519,12 +573,22 @@ class WaveformWidget(QWidget):
             return
 
         if ev.button() == Qt.LeftButton:
-            if zone == "plot":
-                hit = self._hit_cursor(pos)
+            if zone in ("x", "plot"):
+                hit = self._hit_cursor(pos) if zone == "plot" else None
                 if hit:
                     self._drag_cursor = hit
                     self._active_cursor = hit
                     return
+                # 紫色零参考线/零刻度把手：拖动只移零点，不暂停、不触发点选游标
+                if self._hit_zero_line(pos):
+                    self._zero_drag_active = True
+                    self._zero_drag_start_x = pos.x()
+                    self._zero_drag_start_offset = self.zero_offset
+                    self._zero_drag_start_zero_t = self._zero_time()
+                    self.setCursor(Qt.SizeHorCursor)
+                    self.update()
+                    return
+            if zone == "plot":
                 if self.cursor_mode:
                     # 点选游标：首次点放 A，第二次点放 B，之后移动离点击位置最近的那条
                     if self.cursor_a_t is None:
@@ -555,6 +619,13 @@ class WaveformWidget(QWidget):
                 self.setCursor(Qt.ClosedHandCursor)
 
     def mouseReleaseEvent(self, ev):
+        if self._zero_drag_active:
+            self._zero_drag_active = False
+            pos = ev.position()
+            self.setCursor(Qt.SizeHorCursor if self._hit_zero_line(pos) else Qt.OpenHandCursor)
+            self.viewChanged.emit()
+            self.update()
+            return
         if self._drag_cursor is not None:
             self._drag_cursor = None
             self._emit_measure()
@@ -640,7 +711,10 @@ class WaveformWidget(QWidget):
             return
         t_s, vals, _ = snap
         st = self.state
-        parts = ["t=%s" % fmt_num(t_s - self._zero_time() if self.relative_time else t_s)]
+        dt_hover = (t_s - self._zero_time()) if self.relative_time else t_s
+        if abs(dt_hover) < 1e-12:
+            dt_hover = 0.0
+        parts = ["t=%s" % fmt_num(dt_hover)]
         for c in self._visible():
             if c < len(vals):
                 parts.append("%s=%s" % (st.names[c], fmt_num(vals[c])))
@@ -879,11 +953,12 @@ class WaveformWidget(QWidget):
             x = mx(u + z0)
             is_zero = self.relative_time and abs(u) < x_step * 1e-6
             if is_zero:
-                # VOFA+ 风格零点：紫色虚线 + 轴上紫色短标 + 高亮 0 刻度
-                p.setPen(QPen(QColor("#a855f7"), 1.2, Qt.DashLine))
+                # VOFA+ 风格零点（可左右拖动，不暂停采集）：紫色虚线 + 轴上紫色短标 + 高亮 0 刻度
+                active_z = self._zero_drag_active or self._zero_hover
+                p.setPen(QPen(QColor("#c084fc" if active_z else "#a855f7"), 2.0 if active_z else 1.2, Qt.DashLine))
                 p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
-                p.fillRect(QRectF(x - 8, y0 + ph + 1, 16, 3), QColor("#a855f7"))
-                p.setPen(QColor("#d8b4fe"))
+                p.fillRect(QRectF(x - 10, y0 + ph + 1, 20, 4), QColor("#c084fc" if active_z else "#a855f7"))
+                p.setPen(QColor("#e9d5ff" if active_z else "#d8b4fe"))
             else:
                 p.setPen(QPen(QColor("#1d2836"), 1))
                 p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
