@@ -42,6 +42,8 @@ def _fmt_axis_val(v, step):
 
 
 def _fmt_time(v, span):
+    if abs(v) < span * 1e-6:
+        v = 0.0
     if span < 0.05:
         return "%.5fs" % v
     if span < 0.5:
@@ -49,6 +51,25 @@ def _fmt_time(v, span):
     if span < 5:
         return "%.3fs" % v
     return "%.2fs" % v
+
+
+def _fmt_x_tick(u, step):
+    """相对/绝对时间轴刻度文本；u 为显示坐标（相对模式即相对零点的秒偏移）。"""
+    if abs(u) < step * 1e-6:
+        u = 0.0
+    if step < 0.001:
+        s = "%.5fs" % u
+    elif step < 0.01:
+        s = "%.4fs" % u
+    elif step < 0.1:
+        s = "%.3fs" % u
+    elif step < 1:
+        s = "%.2fs" % u
+    elif step < 10:
+        s = "%.1fs" % u
+    else:
+        s = "%.0fs" % u
+    return s
 
 
 def _draw_box_text(p, x_left, y_center, text, bg=QColor("#0b1017"), fg=QColor("#e6edf3"),
@@ -75,7 +96,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "滚轮：X轴调X / Y轴调Y / 图内双向缩放 · 左键拖动波形 · 拖把手移游标 · 双击复位"
+    HINT_TEXT = "横轴:相对零点秒数(0为最新/STOP参考点,负值过去) · 滚轮缩放 · 左键拖动 · 双击复位"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -84,7 +105,10 @@ class WaveformWidget(QWidget):
         self.default_span = 5.0
         self.follow_live = True
         self.view_end_fixed = 0.0
+        self.view_end_offset = 0.0   # 实时跟随下滚轮锚点缩放产生的右边界相对偏移（通常为 0）
         self.paused = False
+        self.relative_time = True     # VOFA+ 式零点相对时间轴：0 为参考零点，负数为过去
+        self.zero_t = None            # STOP 时锚定的内部零点时间戳；None 时跟随实时末端
         self.y_mag = 1.0
         self.y_sm = None
         self.y_fixed = None          # 手动设定的 Y 显示窗口 (ymin, ymax)；None 为自动缩放
@@ -115,17 +139,7 @@ class WaveformWidget(QWidget):
         self.setMouseTracking(True)
         self.setMinimumHeight(200)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setToolTip(
-            "滚轮缩放：\n"
-            "  · 鼠标在下方 X 轴刻度上：只缩放时间轴 X（以鼠标时刻为锚点）\n"
-            "  · 鼠标在左侧 Y 轴刻度上：只缩放幅值轴 Y（以鼠标幅值为锚点）\n"
-            "  · 鼠标在波形图内部：以鼠标位置为中心同时缩放 X 和 Y（Shift+滚轮仅缩放 Y）\n"
-            "鼠标拖动：\n"
-            "  · 按住左键拖动波形：上下左右二维平移，波形跟着鼠标走\n"
-            "  · 在 X 轴上按住左键拖动只横移，在 Y 轴上按住左键拖动只纵移\n"
-            "  · 拖到历史区自动停止采集并定格（示波器 STOP），拖回最右端或点「回到最新」恢复采集\n"
-            "其他：游标 A/B 把手直接按住拖动；双击 / 中键恢复默认视图"
-        )
+        # 不挂 ToolTip，避免鼠标悬停时弹出大块说明框遮挡波形
 
     # ------------------------------------------------------------------ 工具
     MARGIN = {"l": 64, "r": 16, "t": 14, "b": 30}
@@ -137,15 +151,20 @@ class WaveformWidget(QWidget):
 
     def set_paused(self, flag):
         flag = bool(flag)
+        last = self.state.ring.last_time() if len(self.state.ring) else 0.0
         if flag and not self.paused:
             end_now = self.current_view_end()   # 先取当前实时右边界，再置 paused 标志，避免被旧 view_end_fixed 覆盖
             self.paused = True
             self.view_end_fixed = end_now
             self.follow_live = False
+            self.view_end_offset = 0.0
+            self.zero_t = last                  # 零点锚定在 STOP 时刻的最新数据时刻
         elif not flag and self.paused:
             self.paused = False
             self.follow_live = True
-            self.view_end_fixed = self.state.ring.last_time() if len(self.state.ring) else 0.0
+            self.view_end_fixed = last
+            self.view_end_offset = 0.0
+            self.zero_t = last
         else:
             self.paused = flag
         self.viewChanged.emit()
@@ -155,12 +174,22 @@ class WaveformWidget(QWidget):
         last = self.state.ring.last_time() if len(self.state.ring) else 0.0
         if self.paused or not self.follow_live:
             return self.view_end_fixed
-        return last
+        return last + self.view_end_offset
+
+    def _zero_time(self):
+        """显示坐标 0 对应的内部时间戳：实时跟随为最新时刻，STOP/回看为冻结零点。"""
+        if not self.relative_time:
+            return 0.0
+        if (self.paused or not self.follow_live) and self.zero_t is not None:
+            return self.zero_t
+        return self.state.ring.last_time() if len(self.state.ring) else 0.0
 
     def set_follow_latest(self):
         self.paused = False
         self.follow_live = True
         self.view_end_fixed = self.state.ring.last_time() if len(self.state.ring) else 0.0
+        self.view_end_offset = 0.0
+        self.zero_t = self.view_end_fixed
         self.viewChanged.emit()
         self.update()
 
@@ -354,7 +383,8 @@ class WaveformWidget(QWidget):
         self.y_mag = max(0.05, min(50.0, base_span / max(1e-12, self.y_fixed[1] - self.y_fixed[0])))
 
     def _zoom_x_at(self, frac, factor):
-        """factor < 1 放大（时间窗变窄）；frac 为缩放锚点在绘图宽度中的比例（0~1）。"""
+        """factor < 1 放大（时间窗变窄）；frac 为缩放锚点在绘图宽度中的比例（0~1）。
+        只改变视图跨度与位置，绝不修改 paused / follow_live（STOP 只能由用户显式恢复）。"""
         tv = self._time_view()
         if tv is None:
             return
@@ -366,9 +396,9 @@ class WaveformWidget(QWidget):
         new_end = t_anchor + (1.0 - frac) * new_span
         self.view_span = new_span
         self.view_end_fixed = new_end
-        last = self.state.ring.last_time()
-        self.follow_live = (new_end >= last - 1e-4)
-        self.paused = not self.follow_live
+        if self.follow_live and not self.paused:
+            last = self.state.ring.last_time()
+            self.view_end_offset = new_end - last   # 保持鼠标时间锚点不动，同时不解除实时采集
 
     def _zoom_y_at(self, frac_from_bottom, factor):
         """factor < 1 放大（Y 跨度变窄，波形变高）；frac_from_bottom 0=底边，1=顶边。"""
@@ -405,8 +435,18 @@ class WaveformWidget(QWidget):
                 new_end = self._pan_start_end + dt_sec
                 last = self.state.ring.last_time()
                 self.view_end_fixed = new_end
-                self.follow_live = (new_end >= last - 1e-4)
-                self.paused = not self.follow_live
+                if self.paused or not self.follow_live:
+                    # STOP/回看态平移只移动视窗，永不自动解除 STOP
+                    pass
+                elif new_end < last - 1e-4:
+                    # 实时态向左拖入历史：自动 STOP 并锚定零点，向右拖回也不自动恢复
+                    self.follow_live = False
+                    self.paused = True
+                    self.view_end_offset = 0.0
+                    self.zero_t = last
+                else:
+                    self.view_end_fixed = last
+                    self.view_end_offset = 0.0
             if self._pan_mode in ("y", "xy") and self._pan_start_ywin is not None and r.height() > 0:
                 y0w, y1w = self._pan_start_ywin
                 span_y = max(1e-12, y1w - y0w)
@@ -573,11 +613,12 @@ class WaveformWidget(QWidget):
             return
         ka, kb = self._t_to_index(ta or 0.0), self._t_to_index(tb if tb is not None else (ta or 0.0))
         va, vb = self._values_at_index(ka), self._values_at_index(kb)
+        z0 = self._zero_time() if self.relative_time else 0.0
         parts = []
         if ta is not None:
-            parts.append("A=%.4fs" % ring.t[ka])
+            parts.append("A=%.4fs" % (ring.t[ka] - z0))
         if tb is not None:
-            parts.append("B=%.4fs" % ring.t[kb])
+            parts.append("B=%.4fs" % (ring.t[kb] - z0))
         if ta is not None and tb is not None:
             dt = abs(tb - ta)
             parts.append("Δt=%.3fms" % (dt * 1000.0))
@@ -596,7 +637,7 @@ class WaveformWidget(QWidget):
             return
         t_s, vals, _ = snap
         st = self.state
-        parts = ["t=%s" % fmt_num(t_s)]
+        parts = ["t=%s" % fmt_num(t_s - self._zero_time() if self.relative_time else t_s)]
         for c in self._visible():
             if c < len(vals):
                 parts.append("%s=%s" % (st.names[c], fmt_num(vals[c])))
@@ -777,16 +818,25 @@ class WaveformWidget(QWidget):
             v += y_step
 
         x_step = _nice_step(t_span, 8)
-        t = math.ceil(t_start / x_step) * x_step
-        while t <= t_end + 1e-9:
-            x = mx(t)
-            p.setPen(QPen(QColor("#1d2836"), 1))
-            p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
-            p.setPen(QColor("#7c8ba0"))
-            lab = ("%.3fs" % t if x_step < 0.01 else "%.2fs" % t if x_step < 0.1 else
-                   "%.1fs" % t if x_step < 1 else "%.0fs" % t)
-            p.drawText(QRectF(x - 34, y0 + ph + 6, 68, 16), Qt.AlignHCenter | Qt.AlignTop, lab)
-            t += x_step
+        z0 = self._zero_time()
+        u0, u1 = (t_start - z0), (t_end - z0)
+        u = math.ceil(u0 / x_step) * x_step
+        while u <= u1 + x_step * 1e-6:
+            x = mx(u + z0)
+            is_zero = self.relative_time and abs(u) < x_step * 1e-6
+            if is_zero:
+                # VOFA+ 风格零点：紫色虚线 + 轴上紫色短标 + 高亮 0 刻度
+                p.setPen(QPen(QColor("#a855f7"), 1.2, Qt.DashLine))
+                p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
+                p.fillRect(QRectF(x - 8, y0 + ph + 1, 16, 3), QColor("#a855f7"))
+                p.setPen(QColor("#d8b4fe"))
+            else:
+                p.setPen(QPen(QColor("#1d2836"), 1))
+                p.drawLine(QPointF(x, y0), QPointF(x, y0 + ph))
+                p.setPen(QColor("#7c8ba0"))
+            lab = _fmt_x_tick(u, x_step)
+            p.drawText(QRectF(x - 38, y0 + ph + 6, 76, 16), Qt.AlignHCenter | Qt.AlignTop, lab)
+            u += x_step
 
         # ---- 阶跃 ±2% 带与指标标注 ----
         if self.step_overlay and self.step_overlay.get("ok"):
@@ -916,8 +966,8 @@ class WaveformWidget(QWidget):
                             p.setPen(QPen(QColor("#0b1017"), 1))
                             p.drawEllipse(QPointF(nx, yy), 3.5, 3.5)
 
-                # 横轴时间标签
-                t_lab = _fmt_time(ring.t[k], t_span)
+                # 横轴时间标签（相对模式下与 X 轴刻度一致显示相对零点的时间）
+                t_lab = _fmt_time(ring.t[k] - z0 if self.relative_time else ring.t[k], t_span)
                 p.setFont(QFont(MONO_FONT, 8, QFont.Bold))
                 tw = p.fontMetrics().horizontalAdvance(t_lab) + 12
                 tx_l = max(x0 - 8, min(x0 + pw - tw + 8, nx - tw / 2.0))
@@ -940,7 +990,7 @@ class WaveformWidget(QWidget):
                 p.drawText(QRectF(2, ty_l - th / 2.0, x0 - 6, th), Qt.AlignCenter, y_lab)
 
                 # 读数浮框（智能避让鼠标位置）
-                lines = ["t = %s s" % fmt_num(ring.t[k])]
+                lines = ["t = %s s" % fmt_num(ring.t[k] - z0 if self.relative_time else ring.t[k])]
                 colors = [QColor("#cbd5e1")]
                 for c in vis[:10]:
                     v = vals[c] if c < len(vals) else float("nan")

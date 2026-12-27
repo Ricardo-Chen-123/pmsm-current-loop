@@ -387,6 +387,84 @@ def test_bode_analysis():
     check(1.0 < s["tau_ts"] < 2.5, "FRF tau_ts plausible")
 
 
+def test_relative_zero_time_and_stop_zoom():
+    """VOFA+ 零点相对时间轴 + 缩放/平移越过 0 不解除 STOP + 无悬浮说明框。"""
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QPointF, QPoint, Qt, QEvent
+    from PySide6.QtGui import QWheelEvent, QMouseEvent
+
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    win = m.MainWindow()
+    try:
+        win.resize(1360, 860)
+        win.show()
+        for k in range(2001):
+            t = k * 0.001
+            win.push_frame([0.0, math.sin(2 * math.pi * 5 * t), 0.0, 0.0, 0.0, 24.0], t_override=t)
+        w = win.wave
+        w.reset_view(2.0)
+        w.repaint()
+        app.processEvents()
+
+        check(w.toolTip() == "" and win.step_wave.toolTip() == "",
+              "waveform widgets have no popup tooltip overlay")
+        check(w.relative_time and abs(w._zero_time() - 2.0) < 1e-9
+              and abs(w.current_view_end() - w._zero_time()) < 1e-9,
+              "live mode: relative zero sits at latest sample (right edge t_rel = 0)")
+        check(not win.step_wave.relative_time, "step analysis plot keeps absolute seconds")
+
+        # 按下暂停：零点锚定在 STOP 时刻，视窗右边界相对时间 = 0，左边界 = -span
+        win.toggle_pause()
+        t_stop = win.ring.last_time()
+        ts, te = w._time_view()
+        check(win.paused and abs(w.zero_t - t_stop) < 1e-9
+              and abs((te - w._zero_time()) - 0.0) < 1e-9
+              and abs((ts - w._zero_time()) + w.view_span) < 1e-6,
+              "STOP anchors zero at pause reference; window shows [-span, 0] s")
+
+        # 在 X 轴最右端附近持续向下滚（缩小视图），右边界越过 0 点也不恢复采集
+        r = w._plot_rect()
+        px = QPointF(r.left() + 0.97 * r.width(), r.bottom() + 14)
+        for _ in range(10):
+            ev = QWheelEvent(QPointF(px), QPointF(w.mapToGlobal(QPoint(int(px.x()), int(px.y())))),
+                             QPoint(0, 0), QPoint(0, -120), Qt.NoButton, Qt.NoModifier,
+                             Qt.ScrollUpdate, False)
+            QApplication.sendEvent(w, ev)
+        app.processEvents()
+        check(w.current_view_end() > t_stop + 0.2 and w.paused and win.paused and not w.follow_live,
+              "zooming out past t=0 keeps oscilloscope STOP (no auto-resume)")
+        n_before = len(win.ring)
+        win.push_frame([1.0, 9.0, 0.0, 0.0, 0.0, 24.0])
+        check(len(win.ring) == n_before, "still discarding incoming samples after zoom-past-zero")
+
+        # STOP 下向右平移越过零点同样不恢复采集
+        p0 = QPointF(r.left() + 0.3 * r.width(), r.top() + 0.5 * r.height())
+        p1 = QPointF(p0.x() + 250.0, p0.y())
+        for et, pp, btn, bts in ((QEvent.MouseButtonPress, p0, Qt.LeftButton, Qt.LeftButton),
+                                 (QEvent.MouseMove, p1, Qt.NoButton, Qt.LeftButton),
+                                 (QEvent.MouseButtonRelease, p1, Qt.LeftButton, Qt.NoButton)):
+            QApplication.sendEvent(w, QMouseEvent(et, QPointF(pp), QPointF(w.mapToGlobal(pp.toPoint())),
+                                                  QPointF(w.mapToGlobal(pp.toPoint())), btn, bts, Qt.NoModifier))
+        app.processEvents()
+        check(w.paused and win.paused and not w.follow_live,
+              "panning right past zero while STOP does not resume acquisition")
+
+        # 显式点「继续」恢复采集，零点重新跟随最新时刻
+        win.resume_live()
+        ts2, te2 = w._time_view()
+        check(not win.paused and w.follow_live and abs((te2 - w._zero_time())) < 1e-9,
+              "resume_live returns to live follow with zero at right edge")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 if __name__ == "__main__":
     test_parse()
     test_ring()
@@ -397,5 +475,6 @@ if __name__ == "__main__":
     test_bode_analysis()
     test_wave_mouse_zones()
     test_pause_stops_acquisition()
+    test_relative_zero_time_and_stop_zoom()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)

@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.3.2"
+APP_VER = "v0.3.3"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -752,7 +752,8 @@ class MainWindow(QMainWindow):
         tl.addWidget(self.timeline, 1)
         self.tl_label = QLabel("t_end = —")
         self.tl_label.setObjectName("muted")
-        self.tl_label.setMinimumWidth(165)
+        self.tl_label.setMinimumWidth(195)
+        self.tl_label.setToolTip("当前视窗相对零点的时间范围（秒）：0 为参考零点（实时末端或 STOP 时刻），负数表示过去")
         tl.addWidget(self.tl_label)
         cv.addWidget(tl_bar)
 
@@ -933,6 +934,7 @@ class MainWindow(QMainWindow):
         sh.addWidget(b_rst)
         scv.addLayout(sh)
         self.step_wave = WaveformWidget(self)
+        self.step_wave.relative_time = False   # 阶跃专图保持绝对秒，便于对照 t0/tr/ts
         self.step_wave.view_span = 0.4
         self.step_wave.default_span = 0.4
         self.step_wave.only_channel = 1
@@ -2178,7 +2180,8 @@ class MainWindow(QMainWindow):
         tv = w._time_view()
         if tv is not None:
             t_start, t_end = tv
-            self.tl_label.setText("t = %.3f ~ %.3f s" % (t_start, t_end))
+            z0 = w._zero_time()
+            self.tl_label.setText("t = %.3f ~ %.3f s" % (t_start - z0, t_end - z0))
         lo, hi = w.visible_span_limits()
         cur_end = w.current_view_end()
         frac = 1.0 if hi <= lo else max(0.0, min(1.0, (cur_end - lo) / (hi - lo)))
@@ -2210,9 +2213,12 @@ class MainWindow(QMainWindow):
             return
         lo, hi = self.wave.visible_span_limits()
         t_new_end = lo + (val / 10000.0) * (hi - lo)
-        self.wave.view_end_fixed = t_new_end
         # 拉到最右恢复采集与实时跟随；拉到历史段则停止采集并定格该窗口
         self.wave.set_paused(val < 9995)
+        if val < 9995:
+            # set_paused(True) 会把视窗右边界设为最新时刻，这里再覆盖为目标历史位置
+            self.wave.view_end_fixed = t_new_end
+            self.wave.viewChanged.emit()
         self.wave.update()
 
     def _on_win_changed(self, idx):
