@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget, MIN_VIEW_SPAN
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.4.3"
+APP_VER = "v0.4.4"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -703,10 +703,12 @@ class MainWindow(QMainWindow):
         rh.setContentsMargins(12, 1, 12, 1)
         self.readout = QLabel(WaveformWidget.HINT_TEXT)
         self.readout.setObjectName("readout")
+        self.readout.setWordWrap(False)
         rh.addWidget(self.readout)
         rh.addStretch(1)
         self.measure_label = QLabel("游标：点「双游标」或开「点选」")
         self.measure_label.setObjectName("measure")
+        self.measure_label.setWordWrap(False)
         rh.addWidget(self.measure_label)
         cv.addWidget(rd_bar)
 
@@ -724,7 +726,7 @@ class MainWindow(QMainWindow):
         self.timeline.setValue(10000)
         self.timeline.setSingleStep(50)
         self.timeline.setPageStep(1000)
-        self.timeline.setToolTip("左右拖动查看历史波形（拖动后停止采集并定格在该时间段；拉到最右恢复实时采集）")
+        self.timeline.setToolTip("左右拖动查看历史波形（只移动视图，不改变采集/停止状态；运行中拉到最右恢复实时跟随，STOP 下保持停止）")
         self.timeline.valueChanged.connect(self._on_timeline_scroll)
         tl.addWidget(self.timeline, 1)
         self.tl_label = QLabel("t = —")
@@ -2223,17 +2225,35 @@ class MainWindow(QMainWindow):
         self.pill_paused.setVisible(show_pill)
 
     def _on_timeline_scroll(self, val):
+        """拖动底部时间轴只移动视图位置，绝不改变采集开关（paused / STOP）。"""
         if self._syncing_scroll:
             return
-        lo, hi = self.wave.visible_span_limits()
-        t_new_end = lo + (val / 10000.0) * (hi - lo)
-        # 拉到最右恢复采集与实时跟随；拉到历史段则停止采集并定格该窗口
-        self.wave.set_paused(val < 9995)
-        if val < 9995:
-            # set_paused(True) 会把视窗右边界设为最新时刻，这里再覆盖为目标历史位置
-            self.wave.view_end_fixed = t_new_end
-            self.wave.viewChanged.emit()
-        self.wave.update()
+        w = self.wave
+        lo, _ = w.visible_span_limits()
+        t_last = w.state.ring.last_time() if len(w.state.ring) else lo
+        hi = max(lo, t_last)
+        t_new_end = lo + (min(max(val, 0), 10000) / 10000.0) * (hi - lo)
+        if w.paused:
+            # STOP 态：只平移冻结视窗；拉到最右也只是对齐最新已采数据，仍保持停止采集，须显式点「继续」恢复
+            w.paused = True
+            w.follow_live = False
+            w.view_end_fixed = hi if val >= 9995 else min(t_new_end, hi)
+            w.view_end_offset = 0.0
+            if w.zero_t is None:
+                w.zero_t = hi
+        elif val >= 9995:
+            # 运行态拉到最右：恢复实时跟随视图（采集本来就在继续，不涉及解除暂停）
+            w.follow_live = True
+            w.view_end_fixed = hi
+            w.view_end_offset = 0.0
+        else:
+            # 运行态拉到历史段：仅进入“回看历史（仍在采集）”，新数据继续写入缓存
+            w.follow_live = False
+            w.view_end_fixed = min(t_new_end, hi)
+            w.view_end_offset = 0.0
+            w.zero_t = hi
+        w.viewChanged.emit()
+        w.update()
 
     def _on_win_changed(self, idx):
         val = self.win_combo.itemData(idx)
@@ -2266,8 +2286,8 @@ class MainWindow(QMainWindow):
         if cur_tab == 0:
             if self.dirty and not self.wave.paused:
                 self.wave.update()
-            if not self.wave.paused and self.wave.follow_live:
-                # 实时滚动时同步底部滚动条位置与 t_end 标签（不触发 setValue 回调）
+            if not self.wave.paused:
+                # 运行态（实时跟随或回看历史）同步底部滚动条位置与 t_end 标签（不触发 setValue 回调）
                 self._sync_timeline_from_wave()
         elif cur_tab == 1:
             # 参数与阶跃页：无论实时跟随还是定格分析阶跃，都定时重绘，保证十字线/拖动即时响应

@@ -263,7 +263,7 @@ def test_wave_mouse_zones():
               and abs(w._x_to_time(pc.x()) - tc0) < 1e-9 and abs(y_at(pc.y()) - vc0) < 1e-9,
               "wheel inside plot zooms X&Y centered on mouse cursor")
 
-        # 图内二维拖动波形：右下拖 -> 窗口移向历史 + Y 中心值增大，暂停按钮同步
+        # 图内二维拖动波形：右下拖 -> 窗口移向历史（仅回看，不停采集）+ Y 中心值增大，暂停按钮不变
         p0 = QPointF(r.left() + 0.5 * r.width(), r.top() + 0.5 * r.height())
         end0, yw0 = w.current_view_end(), w._current_y_window()
         send_mouse(QEvent.MouseButtonPress, p0)
@@ -273,8 +273,15 @@ def test_wave_mouse_zones():
         exp_end = end0 - 120.0 / r.width() * w.view_span
         exp_dv = 50.0 / r.height() * (yw0[1] - yw0[0])
         check(abs(w.view_end_fixed - exp_end) < 1e-6 and abs(w.y_fixed[0] - yw0[0] - exp_dv) < 1e-9
-              and w.paused and win.btn_pause.text() == "继续",
-              "left drag inside plot pans X and Y with cursor & syncs pause button")
+              and not w.paused and not win.paused and not w.follow_live and win.btn_pause.text() == "暂停",
+              "left drag inside plot pans into history without pausing acquisition (Y pans with cursor)")
+        # 运行回看态向左拖波形回现在（波形左移=视窗时间向最新方向走）：恢复实时跟随视图，且全程未进入 STOP
+        send_mouse(QEvent.MouseButtonPress, QPointF(p0.x() + 120.0, p0.y()))
+        send_mouse(QEvent.MouseMove, QPointF(p0.x() - 600.0, p0.y()))
+        send_mouse(QEvent.MouseButtonRelease, QPointF(p0.x() - 600.0, p0.y()), Qt.LeftButton, Qt.NoButton)
+        check(w.follow_live and not w.paused and not win.paused and win.btn_pause.text() == "暂停"
+              and abs(w.current_view_end() - w.state.ring.last_time()) < 1e-9,
+              "dragging waveform back to present re-attaches live follow without toggling acquisition")
 
         # X 轴拖动只横移，Y 轴拖动只纵移
         yfix = w.y_fixed
@@ -367,11 +374,48 @@ def test_pause_stops_acquisition():
         dt_wall = win.ring.last_time() - t_before_pause
         check(dt_wall < 0.08, "RUN (wall timebase): pause duration excluded from timeline (dt=%.4f s)" % dt_wall)
 
-        # 时间轴拖到历史段也会触发停止采集；拉回最右恢复
-        win._on_timeline_scroll(100)
-        check(win.paused, "timeline scroll to history enters STOP acquisition state")
-        win._on_timeline_scroll(10000)
-        check(not win.paused and win.wave.follow_live, "timeline scroll back to far right resumes live acquisition")
+        # 时间轴只移动视图、绝不改变采集开关：运行态拖入历史继续采集，拉回最右恢复跟随；STOP 态拉回最右仍保持 STOP
+        win.time_base = "rate"
+        w = win.wave
+        n_run0 = len(win.ring)
+        win.timeline.setValue(100)   # 走真实 valueChanged 信号路径
+        app.processEvents()
+        check(not win.paused and not w.paused and not w.follow_live and win.btn_pause.text() == "暂停"
+              and not win.pill_paused.isHidden() and "仍在采集" in win.pill_paused.text(),
+              "RUN: timeline scroll to history enters live review (still acquiring, not STOP)")
+        end_fixed = w.view_end_fixed
+        for k in range(30):
+            win.push_frame([0.0, float(k), 0.0, 0.0, 0.0, 24.0])
+        check(len(win.ring) == n_run0 + 30 and abs(w.view_end_fixed - end_fixed) < 1e-12
+              and w._zero_time() >= w.current_view_end() - 1e-9,
+              "RUN review: new samples keep entering ring while view stays fixed and zero stays >= data end")
+        win.timeline.setValue(10000)
+        app.processEvents()
+        check(not win.paused and not w.paused and w.follow_live and win.btn_pause.text() == "暂停",
+              "RUN review: timeline pulled back to far right re-attaches live follow (still RUN)")
+
+        win.btn_pause.click()   # 显式进入 STOP
+        app.processEvents()
+        check(win.paused and w.paused, "STOP entered via real pause button before timeline test")
+        n_stop0 = len(win.ring)
+        win.timeline.setValue(100)
+        app.processEvents()
+        check(win.paused and w.paused and not w.follow_live and w.current_view_end() < win.ring.last_time(),
+              "STOP: timeline drag to history pans frozen view only")
+        win.timeline.setValue(10000)   # 从过去拉回现在：不得自动恢复接收
+        app.processEvents()
+        win.push_frame([0.0, 555.0, 0.0, 0.0, 0.0, 24.0])
+        check(win.paused and w.paused and not w.follow_live and len(win.ring) == n_stop0
+              and win.btn_pause.text() == "继续" and abs(w.current_view_end() - win.ring.last_time()) < 1e-9,
+              "STOP: timeline dragged from past back to present stays STOP (no auto resume, right edge at latest)")
+        win.timeline.setValue(9996)
+        app.processEvents()
+        check(win.paused and w.paused and len(win.ring) == n_stop0 and win.btn_pause.text() == "继续",
+              "STOP: timeline near right end (9996) also stays STOP")
+        win.btn_pause.click()   # 显式点「继续」才恢复采集
+        app.processEvents()
+        check(not win.paused and not w.paused and w.follow_live and win.btn_pause.text() == "暂停",
+              "STOP: only explicit Continue button resumes acquisition and live follow")
     finally:
         win.close()
         win.deleteLater()

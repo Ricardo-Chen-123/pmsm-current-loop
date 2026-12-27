@@ -105,7 +105,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "滚轮缩放 · 拖动紫0线/0刻度横移波形(不暂停,0=最新时刻) · 双击复位"
+    HINT_TEXT = "滚轮缩放 · 拖波形/滑条回看(不停采集,拉回最右跟随) · 双击复位"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -118,7 +118,7 @@ class WaveformWidget(QWidget):
         self.paused = False
         self.relative_time = True     # VOFA+ 式零点相对时间轴：0 为参考零点，负数为过去
         self.zero_t = None            # STOP/定格时锚定的内部零点时间戳
-        self.stop_on_pan = True       # False 时（如阶跃分析图）平移只改本地视窗，绝不置 paused
+        self.stop_on_pan = False      # 兼容保留字段：平移波形一律只改视图位置，绝不置 paused 或停采集
         self._zero_drag_active = False
         self._zero_hover = False
         self._zero_drag_start_x = 0.0
@@ -192,10 +192,11 @@ class WaveformWidget(QWidget):
         return last + self.view_end_offset
 
     def _zero_time(self):
-        """显示坐标 0 对应的内部时间戳：实时跟随恒为最新采样时刻 last（数据永不越过 0 到未来），STOP/回看为冻结零点。"""
+        """显示坐标 0 对应的内部时间戳：非 STOP（实时跟随或运行中回看）恒为最新采样时刻 last
+        （数据永不越过 0 到未来）；STOP 态为冻结零点 zero_t。"""
         if not self.relative_time:
             return 0.0
-        if (self.paused or not self.follow_live) and self.zero_t is not None:
+        if self.paused and self.zero_t is not None:
             return self.zero_t
         return self.state.ring.last_time() if len(self.state.ring) else 0.0
 
@@ -238,12 +239,14 @@ class WaveformWidget(QWidget):
         self.update()
 
     def visible_span_limits(self):
-        """返回历史回滚范围 (t_min_view_end, t_max_view_end)，供底部滚动条映射。"""
+        """返回历史回滚范围 (t_min_view_end, t_max_view_end)，供底部滚动条映射。
+        最左对应最早一整窗（缓存不足一窗时为缓存起点 t0），最右对应最新时刻 last。"""
         ring = self.state.ring
         if not len(ring):
             return 0.0, 1.0
-        t_lo = ring.t[0] + min(self.view_span * 0.5, max(0.0, ring.last_time() - ring.t[0]))
+        t0 = ring.t[0]
         t_hi = ring.last_time()
+        t_lo = max(t0, t_hi - self.view_span)
         if t_hi <= t_lo:
             t_hi = t_lo + 1e-3
         return t_lo, t_hi
@@ -483,28 +486,23 @@ class WaveformWidget(QWidget):
                 dt_sec = -(pos.x() - self._pan_start_x) / r.width() * self.view_span
                 new_end = self._pan_start_end + dt_sec
                 last = self.state.ring.last_time()
-                self.view_end_fixed = new_end
-                if self.paused or not self.follow_live:
-                    # 已冻结/回看态平移只移动视窗，永不自动解除
-                    if not self.stop_on_pan and self.zero_t is None:
+                # 平移波形只改变视图位置，绝不修改 paused（采集开关）：
+                # STOP 下保持 STOP；运行中拖入历史仅进入“回看历史（仍在采集）”，拖回最新处恢复视图跟随。
+                if self.paused:
+                    self.follow_live = False
+                    self.view_end_fixed = min(new_end, last)
+                    self.view_end_offset = 0.0
+                    if self.zero_t is None:
                         self.zero_t = last
                 elif new_end < last - 1e-4:
-                    # 实时态向左拖入历史
-                    if self.stop_on_pan:
-                        self.follow_live = False
-                        self.paused = True
-                        self.view_end_offset = 0.0
-                        self.zero_t = last
-                    else:
-                        # 阶跃分析图：仅本地视窗脱离跟随，不置 paused、不停主采集，重绘继续
-                        self.follow_live = False
-                        self.view_end_offset = 0.0
-                        self.zero_t = self._zero_time()
+                    self.follow_live = False
+                    self.view_end_fixed = max(last - MAX_VIEW_SPAN, new_end)
+                    self.view_end_offset = 0.0
+                    self.zero_t = last
                 else:
-                    self.view_end_offset = new_end - last if not self.stop_on_pan else 0.0
-                    if self.stop_on_pan:
-                        self.view_end_fixed = last
-                        self.view_end_offset = 0.0
+                    self.follow_live = True
+                    self.view_end_fixed = last
+                    self.view_end_offset = 0.0
             if self._pan_mode in ("y", "xy") and self._pan_start_ywin is not None and r.height() > 0:
                 y0w, y1w = self._pan_start_ywin
                 span_y = max(1e-12, y1w - y0w)
