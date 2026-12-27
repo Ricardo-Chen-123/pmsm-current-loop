@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.3.3"
+APP_VER = "v0.4.0"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -455,7 +455,7 @@ class MainWindow(QMainWindow):
         tv.setSpacing(0)
         t1 = QLabel(APP_TITLE)
         t1.setObjectName("appTitle")
-        t2 = QLabel("USART2 · JustFloat / FireWater · 示波器交互 + PI 阶跃整定 + 频域自验证")
+        t2 = QLabel("STM32F427 · 电流环调试与频域分析")
         t2.setObjectName("appSub")
         tv.addWidget(t1)
         tv.addWidget(t2)
@@ -493,20 +493,22 @@ class MainWindow(QMainWindow):
 
         self.btn_conn = QPushButton("连接串口")
         self.btn_conn.setObjectName("primary")
+        self.btn_conn.setToolTip("连接所选串口。接线：USART2 PD5(TX)/PD6(RX) 交叉接 USB-TTL，共地")
         self.btn_conn.clicked.connect(self.toggle_connect)
         h.addWidget(self.btn_conn)
+
+        self.dot = QLabel("●")
+        self.dot.setStyleSheet("color:#64748b; font-size:14px;")
+        h.addWidget(self.dot)
+        self.conn_label = QLabel("未连接")
+        self.conn_label.setObjectName("muted")
+        self.conn_label.setMinimumWidth(50)
+        h.addWidget(self.conn_label)
 
         self.btn_demo = QPushButton("演示模式")
         self.btn_demo.clicked.connect(self.toggle_demo)
         h.addWidget(self.btn_demo)
-
-        self.dot = QLabel("●")
-        self.dot.setStyleSheet("color:#64748b; font-size:16px;")
-        h.addWidget(self.dot)
-        self.conn_label = QLabel("未连接")
-        self.conn_label.setObjectName("muted")
-        self.conn_label.setMinimumWidth(56)
-        h.addWidget(self.conn_label)
+        h.addSpacing(4)
         return bar
 
     # ---------------- Tab 1: 实时波形 ----------------
@@ -522,7 +524,8 @@ class MainWindow(QMainWindow):
     def _build_wave_sidebar(self):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(280)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setFixedWidth(248)
         side = QWidget()
         scroll.setWidget(side)
         v = QVBoxLayout(side)
@@ -530,10 +533,8 @@ class MainWindow(QMainWindow):
         v.setSpacing(10)
 
         c, l = self._card("通道")
-        cap = QLabel("通道名（按上报顺序，逗号分隔）")
-        cap.setObjectName("muted")
-        l.addWidget(cap)
         self.names_edit = QLineEdit(",".join(self.names))
+        self.names_edit.setToolTip("通道名（按上报顺序，逗号分隔），回车生效")
         self.names_edit.editingFinished.connect(self.apply_names)
         l.addWidget(self.names_edit)
         self.ch_box = QVBoxLayout()
@@ -542,33 +543,13 @@ class MainWindow(QMainWindow):
         self._rebuild_channel_list()
         v.addWidget(c)
 
-        c, l = self._card("显示与采样")
+        c, l = self._card("时基与采样率")
         row = QHBoxLayout()
         row.setSpacing(6)
-        lab = QLabel("时间窗")
-        lab.setObjectName("muted")
-        row.addWidget(lab)
-        self.win_combo = QComboBox()
-        for s in (0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20):
-            self.win_combo.addItem(("%g s" % s), float(s))
-        self.win_combo.setCurrentIndex(self.win_combo.findData(2.0))
-        self.win_combo.setToolTip("波形显示时间窗（滚轮缩放可 finer 到 2ms 或放宽至 120s）")
-        self.win_combo.currentIndexChanged.connect(self._on_win_changed)
-        row.addWidget(self.win_combo, 1)
-        self.btn_pause = QPushButton("暂停")
-        self.btn_pause.setToolTip("停止采集 (STOP)：像示波器一样停止接收新数据并冻结波形（串口日志与命令回执仍正常接收）")
-        self.btn_pause.clicked.connect(self.toggle_pause)
-        row.addWidget(self.btn_pause)
-        l.addLayout(row)
-
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        lab = QLabel("时基")
-        lab.setObjectName("muted")
-        row.addWidget(lab)
         self.tb_combo = QComboBox()
         self.tb_combo.addItem("按采样率", "rate")
         self.tb_combo.addItem("按到达时间", "wall")
+        self.tb_combo.setToolTip("时间戳来源：按设定采样率等间隔推算，或按电脑到达时刻")
         self.tb_combo.currentIndexChanged.connect(self._on_tb_changed)
         row.addWidget(self.tb_combo, 1)
         self.fs_spin = QSpinBox()
@@ -576,14 +557,10 @@ class MainWindow(QMainWindow):
         self.fs_spin.setSingleStep(10)
         self.fs_spin.setValue(1000)
         self.fs_spin.setSuffix(" Hz")
+        self.fs_spin.setToolTip("时间基准采样率（按采样率时基下生效）")
         self.fs_spin.valueChanged.connect(self._on_fs_changed)
         row.addWidget(self.fs_spin)
         l.addLayout(row)
-
-        hint = QLabel("接线：USART2 PD5(TX)/PD6(RX) 交叉接 USB-TTL，共地。无板子时开「演示模式」。")
-        hint.setObjectName("hint")
-        hint.setWordWrap(True)
-        l.addWidget(hint)
         v.addWidget(c)
 
         c, l = self._card("记录与导出")
@@ -651,36 +628,37 @@ class MainWindow(QMainWindow):
         cv.setContentsMargins(0, 0, 0, 0)
         cv.setSpacing(0)
 
-        # 第一行：标题、状态胶囊、游标读数
-        head = QWidget()
-        hv = QHBoxLayout(head)
-        hv.setContentsMargins(12, 6, 12, 2)
-        hv.setSpacing(8)
-        ttl = QLabel("实时波形")
-        ttl.setObjectName("cardTitle")
-        hv.addWidget(ttl)
-        self.pill_win = QLabel("窗口 5 s")
-        self.pill_win.setObjectName("pill")
-        hv.addWidget(self.pill_win)
-        self.pill_fs = QLabel("采样率 1000 Hz")
-        self.pill_fs.setObjectName("pill")
-        hv.addWidget(self.pill_fs)
-        self.pill_paused = QLabel("已暂停")
+        # 单行紧凑工具栏：窗口 / 暂停(STOP) / 十字线与游标 / 游标读数 / 复位与导出
+        tools = QWidget()
+        tv = QHBoxLayout(tools)
+        tv.setContentsMargins(10, 6, 10, 6)
+        tv.setSpacing(6)
+
+        lab_win = QLabel("窗口")
+        lab_win.setObjectName("muted")
+        tv.addWidget(lab_win)
+        self.win_combo = QComboBox()
+        for s, lab in ((0.01, "0.01 s"), (0.05, "0.05 s"), (0.1, "0.1 s"), (0.2, "0.2 s"),
+                       (0.5, "0.5 s"), (1.0, "1 s"), (2.0, "2 s"), (5.0, "5 s"),
+                       (10.0, "10 s"), (30.0, "30 s"), (60.0, "1 min"), (300.0, "5 min")):
+            self.win_combo.addItem(lab, float(s))
+        self.win_combo.setCurrentIndex(self.win_combo.findData(2.0))
+        self.win_combo.setToolTip("波形显示时间窗（滚轮缩放范围 2 ms ~ 10 min；缓存可容纳 5 分钟以上数据）")
+        self.win_combo.currentIndexChanged.connect(self._on_win_changed)
+        self.win_combo.setMinimumWidth(82)
+        tv.addWidget(self.win_combo)
+
+        self.btn_pause = QPushButton("暂停")
+        self.btn_pause.setObjectName("primary")
+        self.btn_pause.clicked.connect(self.toggle_pause)
+        tv.addWidget(self.btn_pause)
+        self.pill_paused = QLabel("STOP")
         self.pill_paused.setObjectName("pill")
         self.pill_paused.setStyleSheet("color:#facc15; border-color:#5b4a16;")
         self.pill_paused.setVisible(False)
-        hv.addWidget(self.pill_paused)
-        hv.addStretch(1)
-        self.measure_label = QLabel("游标未启用")
-        self.measure_label.setObjectName("measure")
-        hv.addWidget(self.measure_label)
-        cv.addWidget(head)
+        tv.addWidget(self.pill_paused)
+        tv.addSpacing(6)
 
-        # 第二行：示波器工具栏（无需 Shift/Ctrl）
-        tools = QWidget()
-        tv = QHBoxLayout(tools)
-        tv.setContentsMargins(12, 2, 12, 6)
-        tv.setSpacing(6)
         self.btn_crosshair = QPushButton("十字线")
         self.btn_crosshair.setCheckable(True)
         self.btn_crosshair.setChecked(True)
@@ -688,32 +666,27 @@ class MainWindow(QMainWindow):
         self.btn_crosshair.toggled.connect(self._on_crosshair_toggled)
         tv.addWidget(self.btn_crosshair)
 
-        self.btn_cursor_mode = QPushButton("点选游标")
+        b_dual = QPushButton("双游标")
+        b_dual.setToolTip("立即放置 A、B 两条游标并显示 Δt、1/Δt 与各通道 Δy（把手可直接拖动）")
+        b_dual.clicked.connect(self._quick_dual_cursor)
+        tv.addWidget(b_dual)
+
+        self.btn_cursor_mode = QPushButton("点选")
         self.btn_cursor_mode.setCheckable(True)
-        self.btn_cursor_mode.setToolTip("开启后单击波形直接放置/移动游标（A→B→最近者），无需按 Shift/Ctrl")
+        self.btn_cursor_mode.setToolTip("开启后单击波形直接放置/移动游标；也可直接按住已有游标线拖动")
         self.btn_cursor_mode.toggled.connect(self._on_cursor_mode_toggled)
         tv.addWidget(self.btn_cursor_mode)
-
-        for label, cb, tip in (
-            ("游标 A", lambda: self.wave.place_cursor("A"), "在视图中央放置/移动游标 A（之后直接拖动黄色线）"),
-            ("游标 B", lambda: self.wave.place_cursor("B"), "在视图中央放置/移动游标 B（之后直接拖动粉色线）"),
-            ("一键双游标", self._quick_dual_cursor, "立即放置 A、B 两条游标并显示 Δt、1/Δt 与各通道 Δy"),
-        ):
-            b = QPushButton(label)
-            b.setToolTip(tip)
-            b.clicked.connect(cb)
-            tv.addWidget(b)
 
         b_clr = QPushButton("清游标")
         b_clr.clicked.connect(self.wave_clear_cursors)
         tv.addWidget(b_clr)
         tv.addStretch(1)
 
-        b_reset = QPushButton("复位视图")
+        b_reset = QPushButton("复位")
         b_reset.setToolTip("恢复自动跟随最新、默认时间窗、Y 自动缩放（或直接双击波形图/坐标轴）")
         b_reset.clicked.connect(self.reset_wave_view)
         tv.addWidget(b_reset)
-        b_png = QPushButton("导出波形 PNG")
+        b_png = QPushButton("导出 PNG")
         b_png.clicked.connect(lambda: self._export_widget_png(self.wave, "pmsm_wave"))
         tv.addWidget(b_png)
         cv.addWidget(tools)
@@ -730,7 +703,11 @@ class MainWindow(QMainWindow):
         rh.setContentsMargins(12, 1, 12, 1)
         self.readout = QLabel(WaveformWidget.HINT_TEXT)
         self.readout.setObjectName("readout")
-        rh.addWidget(self.readout, 1)
+        rh.addWidget(self.readout)
+        rh.addStretch(1)
+        self.measure_label = QLabel("游标：点「双游标」或开「点选」")
+        self.measure_label.setObjectName("measure")
+        rh.addWidget(self.measure_label)
         cv.addWidget(rd_bar)
 
         # VOFA+ 风格历史时间轴
@@ -750,9 +727,9 @@ class MainWindow(QMainWindow):
         self.timeline.setToolTip("左右拖动查看历史波形（拖动后停止采集并定格在该时间段；拉到最右恢复实时采集）")
         self.timeline.valueChanged.connect(self._on_timeline_scroll)
         tl.addWidget(self.timeline, 1)
-        self.tl_label = QLabel("t_end = —")
+        self.tl_label = QLabel("t = —")
         self.tl_label.setObjectName("muted")
-        self.tl_label.setMinimumWidth(195)
+        self.tl_label.setMinimumWidth(168)
         self.tl_label.setToolTip("当前视窗相对零点的时间范围（秒）：0 为参考零点（实时末端或 STOP 时刻），负数表示过去")
         tl.addWidget(self.tl_label)
         cv.addWidget(tl_bar)
@@ -803,6 +780,7 @@ class MainWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setFixedWidth(336)
         side = QWidget()
         scroll.setWidget(side)
@@ -828,17 +806,15 @@ class MainWindow(QMainWindow):
         b_apply.setObjectName("primary")
         b_apply.clicked.connect(self.apply_params)
         r1.addWidget(b_apply)
-        b_get = QPushButton("读取 (GET PARAM)")
+        b_get = QPushButton("读取 (GET)")
+        b_get.setToolTip("发送 GET PARAM 读取板端当前生效参数")
         b_get.clicked.connect(lambda: self.send_command("GET PARAM"))
         r1.addWidget(b_get)
         l.addLayout(r1)
-        b_def = QPushButton("恢复面板默认值（未下发）")
+        b_def = QPushButton("恢复默认显示")
+        b_def.setToolTip("只恢复面板默认显示值，不下发到 MCU")
         b_def.clicked.connect(self.reset_param_panel)
         l.addWidget(b_def)
-        hint = QLabel("范围由板端 Cfg_Validate 校验：Ilim 须小于过流阈值（默认 25A），非法值板端回 ERR 不改参数。")
-        hint.setObjectName("hint")
-        hint.setWordWrap(True)
-        l.addWidget(hint)
         sv.addWidget(c)
 
         c, l = self._card("阶跃响应自动测量")
@@ -855,24 +831,26 @@ class MainWindow(QMainWindow):
         self.step_target = self._simple_spin(l, "阶跃目标值 ref", -20.0, 20.0, 2.0, 0.5, " A", dec=2)
         self.step_dur = self._simple_spin(l, "阶跃后观察时长", 2.0, 20000.0, 15.0, 5.0, " ms", dec=1)
 
-        self.chk_auto_start = QCheckBox("阶跃前自动发 START（真实功率级慎用）")
+        self.chk_auto_start = QCheckBox("阶跃前自动发 START（慎用）")
+        self.chk_auto_start.setToolTip("真实功率级电机慎用：下发 IQREF 前先自动发送 START 开 PWM")
         self.chk_auto_start.setChecked(False)
         l.addWidget(self.chk_auto_start)
-        self.chk_auto_wave = QCheckBox("演示模式：自动方波激励（手动阶跃时自动关闭）")
+        self.chk_auto_wave = QCheckBox("演示：自动方波激励")
+        self.chk_auto_wave.setToolTip("演示模式下给参考自动注入 1 Hz 方波（手动阶跃测试时自动关闭）")
         self.chk_auto_wave.setChecked(True)
         self.chk_auto_wave.toggled.connect(self._on_auto_wave_toggled)
         l.addWidget(self.chk_auto_wave)
-        self.chk_overlay_ref = QCheckBox("阶跃图叠加参考给定 iq_ref 曲线")
+        self.chk_overlay_ref = QCheckBox("叠加 iq_ref 曲线")
         self.chk_overlay_ref.setChecked(True)
         self.chk_overlay_ref.toggled.connect(self._update_step_ch_sel)
         l.addWidget(self.chk_overlay_ref)
 
-        b_step = QPushButton("下发阶跃并自动测量")
+        b_step = QPushButton("下发阶跃并测量")
         b_step.setObjectName("primary")
         b_step.clicked.connect(self.start_step_test)
         l.addWidget(b_step)
-        b_buf = QPushButton("仅分析当前缓存（不下发命令）")
-        b_buf.setToolTip("对实时波形当前可见窗口内的波形做阶跃指标提取（适合已在录波或手动触发的波形）")
+        b_buf = QPushButton("分析当前波形窗口")
+        b_buf.setToolTip("对实时波形页当前可见时间窗内的波形做阶跃指标提取，不下发任何命令")
         b_buf.clicked.connect(self.analyze_visible_step)
         l.addWidget(b_buf)
         r2 = QHBoxLayout()
@@ -883,7 +861,7 @@ class MainWindow(QMainWindow):
         b_exp_c.clicked.connect(self.export_step_curve)
         r2.addWidget(b_exp_c)
         l.addLayout(r2)
-        b_png_s = QPushButton("导出阶跃响应图 PNG（论文插图）")
+        b_png_s = QPushButton("导出阶跃图 PNG")
         b_png_s.clicked.connect(lambda: self._export_widget_png(self.step_wave, "pmsm_step"))
         l.addWidget(b_png_s)
         sv.addWidget(c)
@@ -910,7 +888,7 @@ class MainWindow(QMainWindow):
             self.m_cards[key] = lbl
         right.addLayout(mgrid)
 
-        self.step_detail = QLabel("尚未测量阶跃。可点击「下发阶跃并自动测量」（未接板会自动开演示模型），或先切到实时波形缩放后点「仅分析当前缓存」。")
+        self.step_detail = QLabel("尚未测量阶跃。点「下发阶跃并测量」开始；右侧图平时实时跟随，测完后定格在阶跃窗口（0 = 阶跃时刻 t0）。")
         self.step_detail.setObjectName("hint")
         self.step_detail.setWordWrap(True)
         right.addWidget(self.step_detail)
@@ -922,21 +900,23 @@ class MainWindow(QMainWindow):
         scv.setSpacing(0)
         sh = QHBoxLayout()
         sh.setContentsMargins(12, 6, 12, 4)
-        stl = QLabel("阶跃响应波形（十字线/拖拽游标同样可用）")
+        stl = QLabel("阶跃响应波形")
         stl.setObjectName("cardTitle")
         sh.addWidget(stl)
         sh.addStretch(1)
-        b_fit = QPushButton("适配最近阶跃窗口")
+        b_fit = QPushButton("最近阶跃")
+        b_fit.setToolTip("重新定格并缩放显示最近一次阶跃窗口（0 = 阶跃时刻 t0）")
         b_fit.clicked.connect(self._refit_step_wave)
         sh.addWidget(b_fit)
-        b_rst = QPushButton("跟随实时")
-        b_rst.clicked.connect(lambda: self.step_wave.set_follow_latest())
+        b_rst = QPushButton("实时跟随")
+        b_rst.setToolTip("解除定格，恢复实时滚动显示当前数据（双击波形图也可恢复）")
+        b_rst.clicked.connect(self.resume_step_live)
         sh.addWidget(b_rst)
         scv.addLayout(sh)
         self.step_wave = WaveformWidget(self)
-        self.step_wave.relative_time = False   # 阶跃专图保持绝对秒，便于对照 t0/tr/ts
-        self.step_wave.view_span = 0.4
-        self.step_wave.default_span = 0.4
+        self.step_wave.relative_time = True
+        self.step_wave.view_span = 1.0
+        self.step_wave.default_span = 1.0
         self.step_wave.only_channel = 1
         self.step_wave.extra_channel = 0
         scv.addWidget(self.step_wave, 1)
@@ -1388,9 +1368,10 @@ class MainWindow(QMainWindow):
             t.deleteLater()
         self._step_timers = []
 
-        # 第 1 步：先施加基线给定，稳定 200ms 后施加阶跃
+        # 第 1 步：先施加基线给定，稳定 220ms 后施加阶跃；测试期间阶跃图实时跟随显示过程
         self._auto_wave = False
         self.chk_auto_wave.setChecked(False)
+        self.resume_step_live(span=min(10.0, max(0.05, dur_ms / 1000.0 * 4.0)))
         self._set_demo_ref(base)
         if self.connected and not self.demo:
             self.send_command("IQREF %s" % fmt_param(base))
@@ -1441,9 +1422,6 @@ class MainWindow(QMainWindow):
                 ts, ys, target=self._step_pending_ref,
                 t0_search=(t_mark - 0.03, t_mark + max(0.01, min(0.25, 0.5 * dur_s))),
             )
-        if m.get("ok"):
-            lo = m["t0"] - max(0.002, 0.15 * dur_s)
-            hi = m["t0"] + dur_s
         self._present_step_metrics(m, ch_idx, lo, hi, ts, ys)
 
     def analyze_visible_step(self):
@@ -1459,6 +1437,20 @@ class MainWindow(QMainWindow):
         self._present_step_metrics(m, ch_idx, t_start, t_end, ts, ys)
         self.tabs.setCurrentIndex(1)
 
+    @staticmethod
+    def _step_disp_range(m):
+        """阶跃图定格显示范围：围绕超调峰值与调节时间收紧窗口，突出瞬态细节（0 = t0）。"""
+        t0 = m["t0"]
+        ts_v = m.get("ts", float("nan"))
+        tp_v = m.get("tp", 0.0)
+        if ts_v is not None and math.isfinite(ts_v) and ts_v > 0:
+            t_end_rel = ts_v * 1.35
+        else:
+            t_end_rel = max(tp_v, m.get("tr", 0.0) or 0.0, 0.001) * 2.5
+        t_end_rel = max(t_end_rel, 0.002)
+        pre = max(0.20 * t_end_rel, 0.0002)
+        return t0 - pre, t0 + t_end_rel
+
     def _present_step_metrics(self, m, ch_idx, t_lo, t_hi, ts, ys):
         self.last_step_metrics = m
         self._update_step_ch_sel()
@@ -1466,8 +1458,7 @@ class MainWindow(QMainWindow):
             for k in self.m_cards:
                 self.m_cards[k].setText("—")
             self.step_detail.setText("未能计算阶跃指标：" + m.get("reason", "未知原因"))
-            self.step_wave.step_overlay = None
-            self.step_wave.update()
+            self.resume_step_live()   # 未测到阶跃时保持实时滚动，方便直接观察原因
             self.log("阶跃测量未完成：" + m.get("reason", ""), "er")
             return
 
@@ -1482,10 +1473,10 @@ class MainWindow(QMainWindow):
         self.m_cards["ripple"].setText("%.4f" % m["ripple_pp"])
 
         detail_txt = (
-            "t0 = %.4f s · 基线 y0 = %.4f · 稳态 yss = %.4f · 峰值/极值 = %.4f (tp=%.2f ms)\n"
-            "±2%% 稳定带 = [%.4f, %.4f]（±%g%% × |Δy|）· Δy = %+.4f"
+            "t0 = %.4f s（横轴零点 0）· y0 = %.4f · yss = %.4f · 峰值 = %.4f (tp=%.2f ms)\n"
+            "±2%% 带 [%.4f, %.4f] · Δy = %+.4f"
             % (m["t0"], m["y0"], m["yss"], m["ext"], m["tp"] * 1000.0,
-               m["band_lo"], m["band_hi"], 2.0, m["delta"])
+               m["band_lo"], m["band_hi"], m["delta"])
         )
         if len(ts) >= 2 and ts[-1] > ts[0]:
             dt_med = (ts[-1] - ts[0]) / (len(ts) - 1)
@@ -1494,12 +1485,17 @@ class MainWindow(QMainWindow):
                 detail_txt += "  ⚠ 采样间隔相对 tr 偏粗，tr/超调可能低估，建议提高上报采样率！"
         self.step_detail.setText(detail_txt)
 
-        # 把参考通道预插值在同一时间网格上（直接从 ring 同步索引）
+        # 定格在阶跃瞬态窗口，横轴 0 直接对应阶跃发生时刻 t0（负值为阶跃前基线）
+        disp_lo, disp_hi = self._step_disp_range(m)
         self.step_wave.step_overlay = m
-        self.step_wave.view_span = max(0.005, t_hi - t_lo)
-        self.step_wave.view_end_fixed = t_hi
+        self.step_wave.zero_t = m["t0"]
+        self.step_wave.view_span = max(0.0005, disp_hi - disp_lo)
+        self.step_wave.view_end_fixed = disp_hi
         self.step_wave.follow_live = False
         self.step_wave.paused = True
+        self.step_wave.view_end_offset = 0.0
+        self.step_wave.y_fixed = None
+        self.step_wave.y_mag = 1.0
         self.step_wave.y_sm = None
         self.step_wave.update()
         self._log_step_metrics(m)
@@ -1511,13 +1507,29 @@ class MainWindow(QMainWindow):
                  % (m["overshoot"], m["tr"] * 1000.0 if math.isfinite(m["tr"]) else float("nan"),
                     ts_str, ("%.4f" % m["ess"]) if math.isfinite(m["ess"]) else "—", m["ripple_pp"]), "rx")
 
+    def resume_step_live(self, span=None):
+        """阶跃专图恢复实时跟随与自动重绘（清除旧的阶跃定格窗口与指标带）。"""
+        sw = self.step_wave
+        sw.step_overlay = None
+        sw.y_fixed = None
+        sw.y_mag = 1.0
+        sw.y_sm = None
+        if span is not None:
+            sw.view_span = float(span)
+            sw.default_span = float(span)
+        sw.set_follow_latest()
+        sw.update()
+
     def _refit_step_wave(self):
         if self.last_step_metrics and self.last_step_metrics.get("ok"):
             m = self.last_step_metrics
-            span_win = max(0.02, m["t_end"] - m["t0"])
-            lo = m["t0"] - 0.2 * span_win
-            hi = m["t_end"]
+            lo, hi = self._step_disp_range(m)
+            self.step_wave.y_fixed = None
+            self.step_wave.y_sm = None
+            self.step_wave.zero_t = m["t0"]
+            self.step_wave.step_overlay = m
             self.step_wave.set_view_window(hi, hi - lo)
+            self.step_wave.update()
 
     def export_step_metrics(self):
         m = self.last_step_metrics
@@ -1889,7 +1901,6 @@ class MainWindow(QMainWindow):
         self.visible = [self._default_vis(n) for n in self.names]
         self.names_edit.setText(",".join(self.names))
         self._rebuild_channel_list()
-        self.wave.reset_view(5.0)
         self.wave.clear_cursors()
         self.demo_phase = 0
         self._demo_t = 0.0
@@ -1909,8 +1920,8 @@ class MainWindow(QMainWindow):
         self._set_mcu_state("CLOSED_LOOP")
         self.fs_spin.setValue(10000)
         self.fs = 10000.0
-        self.pill_fs.setText("采样率 10000 Hz")
         self.wave.reset_view(2.0)
+        self.resume_step_live(span=1.0)
         self.win_sec = 2.0
         self.win_combo.setCurrentIndex(self.win_combo.findData(2.0))
         self.t_demo.start(10)
@@ -2005,7 +2016,7 @@ class MainWindow(QMainWindow):
         self.wave.reset_scale()
         self.wave.clear_cursors()
         self.wave.set_follow_latest()
-        self.step_wave.clear_step_overlay()
+        self.resume_step_live()
         self.dirty = True
         self.log("缓存已清空")
 
@@ -2169,19 +2180,22 @@ class MainWindow(QMainWindow):
         self.readout.setText(s if s else WaveformWidget.HINT_TEXT)
 
     def _on_wave_measure(self, s):
-        self.measure_label.setText(s if s else "游标未启用（可直接拖动游标线，或开启「点选游标」点击放置）")
+        self.measure_label.setText(s if s else "游标：点「双游标」或开「点选」")
 
     def _sync_timeline_from_wave(self):
         w = self.wave
         span = w.view_span
         self.win_sec = span
-        self.pill_win.setText("窗口 %s s" % ("%.3f" % span if span < 1 else "%.2f" % span if span < 10 else "%.1f" % span))
-        # 更新预设下拉显示（若 span 不在预设中，不强制改索引以免触发 reset）
         tv = w._time_view()
         if tv is not None:
             t_start, t_end = tv
             z0 = w._zero_time()
-            self.tl_label.setText("t = %.3f ~ %.3f s" % (t_start - z0, t_end - z0))
+            if span < 0.5:
+                self.tl_label.setText("t = %.4f ~ %.4f s" % (t_start - z0, t_end - z0))
+            elif span < 5:
+                self.tl_label.setText("t = %.3f ~ %.3f s" % (t_start - z0, t_end - z0))
+            else:
+                self.tl_label.setText("t = %.2f ~ %.2f s" % (t_start - z0, t_end - z0))
         lo, hi = w.visible_span_limits()
         cur_end = w.current_view_end()
         frac = 1.0 if hi <= lo else max(0.0, min(1.0, (cur_end - lo) / (hi - lo)))
@@ -2239,7 +2253,6 @@ class MainWindow(QMainWindow):
 
     def _on_fs_changed(self, val):
         self.fs = float(val)
-        self.pill_fs.setText("采样率 %d Hz" % val)
 
     def toggle_pause(self):
         # set_paused 会同步冻结/释放视窗并发出 viewChanged，统一刷新采集开关与界面状态
@@ -2249,12 +2262,18 @@ class MainWindow(QMainWindow):
     # ================================================================== 定时刷新与设置
     def _on_repaint(self):
         # 暂停时波形显示冻结，但十字线/游标交互在 mouseMove 中已直接触发 update
-        if self.dirty and not self.wave.paused:
-            self.wave.update()
-            self.dirty = False
-        if not self.wave.paused and self.wave.follow_live:
-            # 实时滚动时同步底部滚动条位置与 t_end 标签（不触发 setValue 回调）
-            self._sync_timeline_from_wave()
+        cur_tab = self.tabs.currentIndex() if hasattr(self, "tabs") else 0
+        if cur_tab == 0:
+            if self.dirty and not self.wave.paused:
+                self.wave.update()
+            if not self.wave.paused and self.wave.follow_live:
+                # 实时滚动时同步底部滚动条位置与 t_end 标签（不触发 setValue 回调）
+                self._sync_timeline_from_wave()
+        elif cur_tab == 1:
+            # 参数与阶跃页：阶跃图跟随实时时必须定时重绘（无需鼠标在图上移动才刷新）
+            if not self.step_wave.paused:
+                self.step_wave.update()
+        self.dirty = False
 
     def _on_stats(self):
         now = time.perf_counter()

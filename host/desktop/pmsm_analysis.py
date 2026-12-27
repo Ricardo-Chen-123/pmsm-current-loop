@@ -15,9 +15,11 @@ import csv
 import math
 import re
 import struct
+from array import array
 from bisect import bisect_left, bisect_right
 
-MAX_RING = 131072
+MAX_RING = 3600000        # 10 kHz 满速下约 6 分钟（裁剪最低点仍 > 5.5 min），低采样率下可存数小时
+RING_BLOCK = 128          # 块级 min/max 摘要块长：大范围抽稀时只做块摘要与边界小片段比较
 MAX_REC = 300000
 DEFAULT_NAMES = ["iq_ref", "iq", "id", "ia", "ib", "vbus"]
 PALETTE = ["#38bdf8", "#f472b6", "#4ade80", "#facc15", "#a78bfa",
@@ -42,48 +44,88 @@ PARAM_SPECS = {
 # 环形数据缓冲
 # ----------------------------------------------------------------------------
 class Ring:
-    """按时间递增的多通道环形缓冲；各通道数组长度始终与时间轴一致。"""
+    """按时间递增的多通道环形缓冲（array('d') 紧凑存储 + 块级极值摘要）。
+    各通道数组长度始终与时间轴一致；bmin/bmax 按样本块（128 点）存非 NaN 极值，
+    全 NaN 块为 (inf, -inf)，供 5 分钟级大窗口快速精确抽稀，避免 Python 逐点 min/max 卡顿。"""
 
-    def __init__(self):
-        self.t = []
+    BLOCK = RING_BLOCK
+
+    def __init__(self, max_len=None):
+        self.max_len = int(max_len) if max_len else MAX_RING
+        self.t = array("d")
         self.ch = []
         self.nan = []
+        self.bmin = []
+        self.bmax = []
         self.frames = 0
 
     def ensure(self, n):
         while len(self.ch) < n:
-            self.ch.append([])
+            self.ch.append(array("d"))
             self.nan.append(0)
+            self.bmin.append(array("d"))
+            self.bmax.append(array("d"))
+
+    def _rebuild_blocks(self, c):
+        a = self.ch[c]
+        B = self.BLOCK
+        bm, bx = array("d"), array("d")
+        for i in range(0, len(a), B):
+            seg = [v for v in a[i:i + B] if v == v]
+            bm.append(min(seg) if seg else float("inf"))
+            bx.append(max(seg) if seg else float("-inf"))
+        self.bmin[c] = bm
+        self.bmax[c] = bx
 
     def push(self, t, vals):
         n_old = len(self.t)
         self.ensure(len(vals))
-        for c in range(len(self.ch)):
+        nch = len(self.ch)
+        B = self.BLOCK
+        for c in range(nch):
             a = self.ch[c]
             gap = n_old - len(a)
             if gap > 0:
                 a.extend([float("nan")] * gap)
                 self.nan[c] = self.nan[c] + gap
+                self._rebuild_blocks(c)
         self.t.append(t)
-        for c in range(len(self.ch)):
+        bi = n_old // B
+        for c in range(nch):
             v = vals[c] if c < len(vals) else float("nan")
             self.ch[c].append(v)
-            if v != v:
+            bm, bx = self.bmin[c], self.bmax[c]
+            if bi >= len(bm):
+                bm.append(float("inf"))
+                bx.append(float("-inf"))
+            if v == v:
+                if v < bm[bi]:
+                    bm[bi] = v
+                if v > bx[bi]:
+                    bx[bi] = v
+            else:
                 self.nan[c] = self.nan[c] + 1
         self.frames += 1
-        if len(self.t) > MAX_RING:
-            k = 16384
+        if len(self.t) > self.max_len:
+            # 裁剪长度严格取 BLOCK 整数倍，保证块极值索引与样本下标始终对齐
+            k = max(B, (self.max_len // 16) // B * B)
+            k = min(k, len(self.t))
+            nb = k // B
             del self.t[:k]
-            for c in range(len(self.ch)):
+            for c in range(nch):
                 a = self.ch[c]
                 dead = sum(1 for v in a[:k] if v != v)
                 del a[:k]
                 self.nan[c] = self.nan[c] - dead
+                del self.bmin[c][:nb]
+                del self.bmax[c][:nb]
 
     def reset(self):
-        self.t.clear()
-        self.ch.clear()
-        self.nan.clear()
+        self.t = array("d")
+        self.ch = []
+        self.nan = []
+        self.bmin = []
+        self.bmax = []
         self.frames = 0
 
     def __len__(self):

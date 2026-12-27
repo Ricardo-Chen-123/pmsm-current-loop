@@ -49,21 +49,43 @@ def test_ring():
     check(len(r.t) == 3 and all(len(a) == 3 for a in r.ch), "channel expansion keeps lengths")
     check(math.isnan(r.ch[2][0]) and math.isnan(r.ch[2][1]) and r.ch[2][2] == 6.0, "new channel padded with NaN")
     check(r.nan[1] == 1 and r.nan[2] == 2, "nan counters tracked")
-    # 全 NaN 补齐通道不应影响有效通道
-    check(r.ch[0] == [1.0, 2.0, 4.0] and r.ch[1][1] == 3.0, "old channels unchanged")
+    check(list(r.ch[0]) == [1.0, 2.0, 4.0] and r.ch[1][1] == 3.0, "old channels unchanged")
     r.reset()
-    check(len(r) == 0 and r.ch == [] and r.nan == [], "reset clears ring")
+    check(len(r) == 0 and r.ch == [] and r.nan == [] and r.bmin == [], "reset clears ring")
     r.push(0.0, [1.0])
-    check(len(r.t) == 1 and len(r.ch) == 1 and r.ch[0] == [1.0], "push after reset")
-    # 裁剪：超过 MAX_RING 后各通道仍等长，且 NaN 计数正确
-    r2 = m.Ring()
-    total = m.MAX_RING + 20000
+    check(len(r.t) == 1 and len(r.ch) == 1 and list(r.ch[0]) == [1.0], "push after reset")
+
+    # 裁剪：小容量 Ring 验证块对齐裁剪后长度、NaN 计数与块极值摘要精确一致
+    max_len = 20000
+    r2 = m.Ring(max_len=max_len)
+    total = max_len + 60000
     for i in range(total):
-        r2.push(i * 1e-4, [float(i), float("nan") if i % 7 == 0 else 1.0])
-    check(len(r2.t) <= m.MAX_RING and len(r2.t) > m.MAX_RING - 16384, "ring keeps bounded length")
+        r2.push(i * 1e-4, [float(i % 977), float("nan") if i % 7 == 0 else 1.0])
+    check(max_len - 2000 <= len(r2.t) <= max_len + 1, "ring keeps bounded length near max_len")
     check(len(r2.ch[0]) == len(r2.t) and len(r2.ch[1]) == len(r2.t), "trimmed channels same length")
     check(sum(1 for v in r2.ch[1] if v != v) == r2.nan[1], "nan count matches after trim")
-    check(r2.ch[0][0] == float(total - len(r2.t)), "trim drops oldest samples")
+    check(r2.ch[0][0] == float((total - len(r2.t)) % 977), "trim drops oldest samples")
+    B = r2.BLOCK
+    ok_blk = True
+    for c in (0, 1):
+        a, bm, bx = r2.ch[c], r2.bmin[c], r2.bmax[c]
+        if len(bm) != (len(a) + B - 1) // B:
+            ok_blk = False
+            break
+        for bi in range(0, len(bm), 7):
+            vals = [v for v in a[bi * B:(bi + 1) * B] if v == v]
+            if vals and (abs(bm[bi] - min(vals)) > 1e-12 or abs(bx[bi] - max(vals)) > 1e-12):
+                ok_blk = False
+                break
+            if not vals and bm[bi] != float("inf"):
+                ok_blk = False
+                break
+    check(ok_blk, "block min/max summaries stay exact after trims and NaNs")
+
+    # 容量硬指标：10 kHz 下至少 5 分钟（300 万点/通道）
+    from pmsm_widgets import MAX_VIEW_SPAN
+    check(m.MAX_RING >= 3_000_000 and MAX_VIEW_SPAN >= 300.0,
+          "MAX_RING supports >=5 min at 10 kHz and view_span covers 300 s")
 
 
 def test_fmt():
@@ -416,7 +438,7 @@ def test_relative_zero_time_and_stop_zoom():
         check(w.relative_time and abs(w._zero_time() - 2.0) < 1e-9
               and abs(w.current_view_end() - w._zero_time()) < 1e-9,
               "live mode: relative zero sits at latest sample (right edge t_rel = 0)")
-        check(not win.step_wave.relative_time, "step analysis plot keeps absolute seconds")
+        check(win.step_wave.relative_time, "step analysis plot uses relative axis too")
 
         # 按下暂停：零点锚定在 STOP 时刻，视窗右边界相对时间 = 0，左边界 = -span
         win.toggle_pause()
@@ -465,6 +487,81 @@ def test_relative_zero_time_and_stop_zoom():
         app.processEvents()
 
 
+def test_step_live_follow_and_large_window():
+    """参数与阶跃页无需鼠标移动即自动实时刷新；测完定格以 t0 为零点；5 分钟窗口大缓存渲染不卡。"""
+    import time
+    from PySide6.QtWidgets import QApplication
+    try:
+        app = QApplication.instance() or QApplication([])
+    except Exception as e:
+        print("SKIP: QApplication unavailable (" + str(e) + ")")
+        return
+
+    win = m.MainWindow()
+    try:
+        win.resize(1360, 860)
+        win.show()
+        win.tabs.setCurrentIndex(1)
+        win.resume_step_live(span=1.0)
+        sw = win.step_wave
+        app.processEvents()
+
+        # 构造带阶跃的数据流，验证 step_wave 在未开启游标/无鼠标事件时按时间窗自动跟随
+        for k in range(1500):
+            t = k * 0.001
+            v = 0.0 if t < 1.0 else 2.0
+            win.push_frame([v, v, 0.0, 0.0, 0.0, 24.0], t_override=t)
+        app.processEvents()
+        sw.update()
+        ts0, te0 = sw._time_view()
+        end_view0 = sw.current_view_end()
+        for k in range(1500, 2000):
+            t = k * 0.001
+            win.push_frame([2.0, 2.0, 0.0, 0.0, 0.0, 24.0], t_override=t)
+        win.dirty = True
+        win._on_repaint()   # 直接调用重绘定时器槽函数，不发送任何鼠标事件
+        app.processEvents()
+        check(not sw.paused and sw.current_view_end() > end_view0 + 0.3,
+              "step_wave auto-advances on _on_repaint without mouse hover/drag")
+
+        # 呈现阶跃指标后：定格在阶跃窗口且 zero_t = t0（横轴 0 就是阶跃时刻）
+        ts = list(win.ring.t[500:1950])
+        ys = list(win.ring.ch[1][500:1950])
+        m_st = compute_step_metrics(ts, ys, target=2.0, t0_search=(0.95, 1.05))
+        lo, hi = m_st["t0"] - 0.05, m_st["t0"] + 0.2
+        win._present_step_metrics(m_st, 1, lo, hi, ts, ys)
+        app.processEvents()
+        tv = sw._time_view()
+        check(m_st["ok"] and sw.paused and abs(sw._zero_time() - m_st["t0"]) < 1e-12
+              and abs((sw.step_overlay["t0"] - sw._zero_time())) < 1e-12,
+              "step result freezes window with X-axis zero anchored at t0")
+        # 双击 reset_view 清掉阶跃带并恢复实时
+        sw.reset_view()
+        win.tabs.setCurrentIndex(1)
+        win._on_repaint()
+        check(not sw.paused and sw.step_overlay is None, "step_wave reset_view resumes live & clears overlay")
+
+        # 20 万点大窗口稠密绘制耗时检查（强制走块极值 min/max 加速分支）
+        for i in range(2000, 202000):
+            t = i * 0.001
+            win.ring.push(t, [2.0, 1.5 * math.sin(i * 0.13), 0.1, 0.5, 0.5, 24.0])
+        w = win.wave
+        win.tabs.setCurrentIndex(0)
+        w.y_fixed = None
+        w.reset_view(180.0)
+        w.repaint()
+        t0p = time.perf_counter()
+        for _ in range(5):
+            w.repaint()
+        dt_ms = (time.perf_counter() - t0p) / 5 * 1000.0
+        check(dt_ms < 150.0, "dense block-minmax render stays fast (%.1f ms/frame)" % dt_ms)
+        check(win.win_combo.findData(300.0) >= 0, "win_combo offers 5-minute preset")
+    finally:
+        win.close()
+        win.deleteLater()
+        app.processEvents()
+
+
 if __name__ == "__main__":
     test_parse()
     test_ring()
@@ -476,5 +573,6 @@ if __name__ == "__main__":
     test_wave_mouse_zones()
     test_pause_stops_acquisition()
     test_relative_zero_time_and_stop_zoom()
+    test_step_live_follow_and_large_window()
     print("host selftest: %d passed, %d failed" % (PASS, FAIL))
     sys.exit(1 if FAIL else 0)

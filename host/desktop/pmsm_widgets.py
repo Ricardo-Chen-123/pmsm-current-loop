@@ -19,6 +19,8 @@ from pmsm_analysis import PALETTE, fmt_num
 
 MONO_FONT = "Consolas"
 CN_FONT = "Microsoft YaHei UI"
+MIN_VIEW_SPAN = 0.0005     # 最小显示时间窗 0.5 ms，适配快速电流环微秒级上升沿观察
+MAX_VIEW_SPAN = 600.0       # 最大显示时间窗 10 分钟，覆盖 5 分钟以上历史缓存全览
 
 
 def _nice_step(rng, target):
@@ -96,7 +98,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "横轴:相对零点秒数(0为最新/STOP参考点,负值过去) · 滚轮缩放 · 左键拖动 · 双击复位"
+    HINT_TEXT = "滚轮缩放 · 左键拖动 · 双击复位 · 横轴:相对零点秒数"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -206,15 +208,16 @@ class WaveformWidget(QWidget):
         self.y_sm = None
         self.y_fixed = None
         self._y_view = None
+        self.step_overlay = None
         self.set_follow_latest()
 
     def set_view_span(self, span):
-        self.view_span = max(0.002, min(120.0, float(span)))
+        self.view_span = max(MIN_VIEW_SPAN, min(MAX_VIEW_SPAN, float(span)))
         self.viewChanged.emit()
         self.update()
 
     def set_view_window(self, t_center_or_end, span):
-        self.view_span = max(0.002, min(120.0, float(span)))
+        self.view_span = max(MIN_VIEW_SPAN, min(MAX_VIEW_SPAN, float(span)))
         self.view_end_fixed = float(t_center_or_end)
         self.follow_live = False
         self.paused = True
@@ -391,7 +394,7 @@ class WaveformWidget(QWidget):
         t_start, t_end = tv
         span_old = max(1e-9, t_end - t_start)
         frac = max(0.0, min(1.0, float(frac)))
-        new_span = max(0.002, min(120.0, self.view_span * factor))
+        new_span = max(MIN_VIEW_SPAN, min(MAX_VIEW_SPAN, self.view_span * factor))
         t_anchor = t_start + frac * span_old
         new_end = t_anchor + (1.0 - frac) * new_span
         self.view_span = new_span
@@ -702,6 +705,7 @@ class WaveformWidget(QWidget):
         sparse_series = []
         y_min, y_max = INF, -INF
 
+        B = getattr(ring, "BLOCK", 128)
         for c in vis:
             arr = ring.ch[c]
             n_valid_len = min(i1, len(arr))
@@ -710,24 +714,74 @@ class WaveformWidget(QWidget):
             nan_cnt = ring.nan[c] if c < len(ring.nan) else -1
             if nan_cnt >= (n_valid_len - i0):
                 continue
+            has_nan = nan_cnt > 0
+            bmin_c = ring.bmin[c] if (hasattr(ring, "bmin") and c < len(ring.bmin)) else None
+            bmax_c = ring.bmax[c] if (hasattr(ring, "bmax") and c < len(ring.bmax)) else None
+            use_blk = (bmin_c is not None and bmax_c is not None
+                       and (len(bmin_c) + 1) * B >= n_valid_len)
             lo_c, hi_c = INF, -INF
             if dense:
                 cmin = [INF] * cols
                 cmax = [-INF] * cols
-                if nan_cnt <= 0:
+                if use_blk:
+                    # 块极值摘要加速：大窗口下每列只扫若干完整块极值 + 两侧边缘小片段（精确不丢尖峰）
                     for j in range(cols):
                         a = bounds[j]
                         b = min(bounds[j + 1], n_valid_len)
-                        if b > a:
+                        if b <= a:
+                            continue
+                        if b - a <= 2 * B:
                             sl = arr[a:b]
-                            cmin[j] = min(sl)
-                            cmax[j] = max(sl)
+                            if has_nan:
+                                vals = [v for v in sl if v == v]
+                                if vals:
+                                    cmin[j] = min(vals)
+                                    cmax[j] = max(vals)
+                            else:
+                                cmin[j] = min(sl)
+                                cmax[j] = max(sl)
+                            continue
+                        bl = (a + B - 1) // B
+                        bh = b // B
+                        if bl < bh:
+                            m_lo = min(bmin_c[bl:bh])
+                            m_hi = max(bmax_c[bl:bh])
+                            e0 = min(b, bl * B)
+                            if e0 > a:
+                                sl = arr[a:e0]
+                                if has_nan:
+                                    sl = [v for v in sl if v == v]
+                                if sl:
+                                    v1, v2 = min(sl), max(sl)
+                                    if v1 < m_lo:
+                                        m_lo = v1
+                                    if v2 > m_hi:
+                                        m_hi = v2
+                            s1 = max(a, bh * B)
+                            if b > s1:
+                                sl = arr[s1:b]
+                                if has_nan:
+                                    sl = [v for v in sl if v == v]
+                                if sl:
+                                    v1, v2 = min(sl), max(sl)
+                                    if v1 < m_lo:
+                                        m_lo = v1
+                                    if v2 > m_hi:
+                                        m_hi = v2
+                            cmin[j], cmax[j] = m_lo, m_hi
+                        else:
+                            sl = arr[a:b]
+                            if has_nan:
+                                sl = [v for v in sl if v == v]
+                            if sl:
+                                cmin[j] = min(sl)
+                                cmax[j] = max(sl)
                 else:
                     for j in range(cols):
                         a = bounds[j]
                         b = min(bounds[j + 1], n_valid_len)
                         if b > a:
-                            vals = [v for v in arr[a:b] if v == v]
+                            vals = [v for v in arr[a:b] if v == v] if has_nan else arr[a:b]
                             if vals:
                                 cmin[j] = min(vals)
                                 cmax[j] = max(vals)
@@ -877,7 +931,8 @@ class WaveformWidget(QWidget):
                 if x0 <= xt <= x0 + pw:
                     p.setPen(QPen(QColor("#2dd4bf"), 1.4, Qt.DashDotLine))
                     p.drawLine(QPointF(xt, y0 + 14), QPointF(xt, y0 + ph))
-                    p.drawText(QPointF(xt + 3, y0 + 26), "ts")
+                    p.setPen(QColor("#2dd4bf"))
+                    p.drawText(QPointF(xt + 4, y0 + ph - 8), "ts")
             # 十字线若被遮挡，后画保证在最上层
 
         # ---- 波形 ----
