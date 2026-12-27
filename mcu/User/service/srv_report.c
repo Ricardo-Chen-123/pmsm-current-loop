@@ -12,6 +12,15 @@ static const char *const s_state_name[] =
     "FAULT"
 };
 
+const char *SrvReport_StateName(uint8_t state)
+{
+    if (state < (uint8_t)(sizeof(s_state_name) / sizeof(s_state_name[0])))
+    {
+        return s_state_name[state];
+    }
+    return "UNKNOWN";
+}
+
 void SrvReport_Boot(void)
 {
     HalComm_SendString("\r\nPMSM current loop: P0/P1 skeleton ready\r\n");

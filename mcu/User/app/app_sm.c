@@ -15,6 +15,7 @@
 static AppState_t s_state = APP_STATE_INIT;
 static bool s_run_request = false;
 static uint32_t s_state_ms = 0u;
+static float s_iq_ref_a = 0.0f;
 static FocCtrl_t s_foc;
 
 static void app_state_enter(AppState_t next)
@@ -33,6 +34,7 @@ static void app_state_enter(AppState_t next)
 
     case APP_STATE_IDLE:
         s_run_request = false;
+        s_iq_ref_a = 0.0f;
         break;
 
     case APP_STATE_CALIB:
@@ -55,6 +57,7 @@ void App_Sm_Init(void)
 {
     s_run_request = false;
     s_state_ms = 0u;
+    s_iq_ref_a = 0.0f;
     FocCtrl_Init(&s_foc, SrvParam_GetActive());
     AlgoAdaptive_Init();
     AlgoSelfTest_Init();
@@ -161,4 +164,31 @@ bool App_Sm_RequestFaultReset(void)
 AppState_t App_Sm_GetState(void)
 {
     return s_state;
+}
+
+void App_Sm_SetIqRef(float iq_ref_a)
+{
+    float lim = SrvParam_GetActive()->i_limit_a;
+
+    if (iq_ref_a != iq_ref_a)
+    {
+        iq_ref_a = 0.0f;
+    }
+    if (lim > 0.0f)
+    {
+        if (iq_ref_a > lim)
+        {
+            iq_ref_a = lim;
+        }
+        else if (iq_ref_a < -lim)
+        {
+            iq_ref_a = -lim;
+        }
+    }
+    s_iq_ref_a = iq_ref_a;
+}
+
+float App_Sm_GetIqRef(void)
+{
+    return s_iq_ref_a;
 }

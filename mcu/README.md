@@ -4,7 +4,7 @@
 - 工程形态：**STM32CubeMX 生成的标准 MDK-ARM 工程（AC5，C99，硬浮点 `FPU2`）**，`.ioc` 与代码一一对应，后续加 ADC 注入、TIM1 更新中断、BKIN 直接在 CubeMX 图形界面配置后重新生成。
 - 七层架构：`User/app`、`User/service`、`User/control`、`User/algo`、`User/hal`、`User/bsp`、`User/config` 放在 **`User/` 独立目录**（不在 `Core/` 里），CubeMX 重生成永远不会覆盖。
 - 底层来源：2026-12-27 由手工拼 HAL 目录改为 **CubeMX 原生工程 + 七层移植**（此前的手工 HAL 版与更早的 SPL 版已废弃，保留在 git 历史中作对照）。
-- 验证状态（2026-12-27）：Keil AC5 全量重建 **0 Error(s), 0 Warning(s)**（`Code=15818 RO=1130 RW=120 ZI=5664`），PC 单测 **42 checks, 0 failed**。**尚未上板实测**（手边只有 DAP-Link + F103，无 A 板/F427 板在手边）。
+- 验证状态：Keil AC5 全量重建 **0 Error(s), 0 Warning(s)**（接入串口命令/遥测后 `Code=25368 RO-data=1300 RW-data=164 ZI-data=8356`），PC 单测 `test_foc_math` **42 checks, 0 failed** + `test_srv_cmd` **34 checks PASSED**，并与上位机 v0.3.0 做过真实 `srv_cmd.c` DLL 往返联测。**尚未上板实测**（无 A 板/F427 板在手边）。
 
 ## 目录说明
 
@@ -32,7 +32,7 @@ mcu/
 工程已预设 `BIN\CMSIS_AGDI.dll`（CMSIS-DAP）与 2 MB Flash 擦写算法。若换机器后提示找不到 DAP：
 Keil → Options for Target → Debug 选 `CMSIS-DAP Debugger` → Settings → 确认 Port 为 `SW` 能扫到 `ARM CoreSight SW-DP`，Flash Download 勾选 `Reset and Run`。
 
-### PC 单测（42 项，不依赖 MCU 硬件）
+### PC 单测（FOC 42 项 + 串口命令 34 项，不依赖 MCU 硬件）
 在本目录（`mcu/`）下执行（先建输出目录；zig 若不在 PATH 用绝对路径）：
 ```sh
 mkdir -p tests/out
@@ -41,6 +41,12 @@ zig cc -std=c99 -Wall -Wextra -O2 -IUser/config -IUser/control -IUser/service \
   User/control/foc_ctrl.c User/service/srv_param.c User/service/srv_snapshot.c \
   -lm -o tests/out/test_foc_math.exe
 tests/out/test_foc_math.exe
+
+# 上位机命令解析器单测（链接真实 srv_cmd.c + srv_param.c + config.c）
+zig cc -std=c99 -Wall -Wextra -Werror -IUser/config -IUser/app -IUser/service \
+  tests/test_srv_cmd.c User/service/srv_cmd.c User/service/srv_param.c User/config/config.c \
+  -o tests/out/test_srv_cmd.exe
+tests/out/test_srv_cmd.exe
 ```
 本机 zig 位置：`/c/zig/zig-x86_64-windows-0.16.0/zig.exe`（注意不在默认 PATH 中）。
 
@@ -50,7 +56,7 @@ tests/out/test_foc_math.exe
 |---|---|---|---|
 | SYS / RCC | HSE 晶振 12 MHz，PLL M=12/N=360/P=2，OverDrive 开，Flash Latency 5；SWD 调试开启 | PH0/PH1 晶振，PA13/PA14 SWD | HCLK 180 MHz、APB1 45 MHz、APB2 90 MHz |
 | TIM1 | 中心对齐 1，PSC=0，ARR=8999，RCR=1，CCR 预装载开，PWM1，初始 Pulse=4500，BRK 关，OSSR/OSSI 开 | **PA8 (CH1)**、**PA9 (CH2)**、**PE13 (CH3)** | **单端输出（A 板电调口无 CHxN 下桥）**；下拉 Pull-down；上电默认 MOE=0 关断 |
-| USART2 | 异步 115200 8N1，阻塞发送（J18 排针） | **PD5 (TX)**、**PD6 (RX)** | AF7，上拉，供 `HalComm_Printf` 等输出调试信息 |
+| USART2 | 异步 115200 8N1，非阻塞环形缓冲 + RXNE/TXE 中断（优先级 3），J18 排针 | **PD5 (TX)**、**PD6 (RX)** | AF7，上拉；`srv_cmd` 命令解析 + `srv_telem` 默认 5ms JustFloat 6ch 遥测；`USART2_IRQHandler` 在 `bsp_uart.c`（勿在 `.ioc` 重复开全局中断） |
 | CAN1 | 1 Mbps（Prescaler=3，BS1=9TQ，BS2=5TQ，SJW=1），AutoBusOff=Enable，AutoRetransmission=Enable，RX0 中断抢占优先级 2 | **PD0 (RX)**、**PD1 (TX)** | AF9；`CAN_INIT()` 后才 `HAL_CAN_Start` 并开全通过过滤器；回调解析 C620 `0x201~0x204` |
 
 ## 关键设计约定（防重生成翻车）

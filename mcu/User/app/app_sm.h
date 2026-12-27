@@ -33,4 +33,12 @@ bool App_Sm_RequestFaultReset(void);
 
 AppState_t App_Sm_GetState(void);
 
+/*
+ * q 轴电流参考值存取（单位 A，后台/命令接口设置）。
+ * 写入时自动按当前生效参数 i_limit_a 限幅；本接口只修改参考变量，不会自动开启 PWM
+ * （是否运行由 START/STOP 状态机请求决定）。P3 接入 TIM1 电流环后由控制任务读取。
+ */
+void App_Sm_SetIqRef(float iq_ref_a);
+float App_Sm_GetIqRef(void);
+
 #endif

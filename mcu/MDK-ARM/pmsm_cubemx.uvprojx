@@ -595,6 +595,26 @@
               <FilePath>../User/service/srv_report.h</FilePath>
             </File>
             <File>
+              <FileName>srv_cmd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../User/service/srv_cmd.c</FilePath>
+            </File>
+            <File>
+              <FileName>srv_cmd.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>../User/service/srv_cmd.h</FilePath>
+            </File>
+            <File>
+              <FileName>srv_telem.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../User/service/srv_telem.c</FilePath>
+            </File>
+            <File>
+              <FileName>srv_telem.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>../User/service/srv_telem.h</FilePath>
+            </File>
+            <File>
               <FileName>srv_snapshot.c</FileName>
               <FileType>1</FileType>
               <FilePath>../User/service/srv_snapshot.c</FilePath>

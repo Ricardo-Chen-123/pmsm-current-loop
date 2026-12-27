@@ -38,5 +38,6 @@
 #define BOARD_IRQ_PRIO_PWM      0U    /* TIM1 更新中断：电流环最高 */
 #define BOARD_IRQ_PRIO_TICK     1U    /* SysTick 1 ms */
 #define BOARD_IRQ_PRIO_CAN      2U    /* CAN RX */
+#define BOARD_IRQ_PRIO_UART     3U    /* USART2 RX/TX 中断：调试与上位机协议，低于 PWM/Tick/CAN */
 
 #endif

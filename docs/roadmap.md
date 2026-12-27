@@ -95,7 +95,7 @@
 ### C1 闭环与保护
 - [ ] TIM1 更新中断：采样 → `FocCtrl_Run()` → `HalPwm_SetDuty()` → `SrvSnapshot_Write()`
 - [ ] 过流 / 母线 / 角度 / 堵转保护；接 BKIN 硬件刹车；`SrvFault_Set()` 在中断里可用
-- [ ] 命令入口（`App_Sm_RequestRun` / 串口命令）与上位机协议联调
+- [ ] 命令入口（`App_Sm_RequestRun` / 串口命令）与上位机协议联调 —— 固件侧 `srv_cmd`/`srv_telem` + 非阻塞 `bsp_uart` 已实现并通过 Keil 0 错 0 警编译、PC 单测 34 项及上位机 C-DLL 联测，上位机三大页签（实时波形/参数阶跃/Bode）就绪；待 A 板到手做真实 UART2 链路冒烟后勾验
 - [ ] DWT 测 ISR WCET，确认留足余量
 - [ ] 闭环基线：低压小电流、锁轴或空载，iq 阶跃；与 PC 单测/仿真逐拍对照
 

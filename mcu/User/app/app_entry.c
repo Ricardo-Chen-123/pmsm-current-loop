@@ -13,6 +13,7 @@
 #include "srv_param.h"
 #include "srv_report.h"
 #include "srv_snapshot.h"
+#include "srv_telem.h"
 
 /*
  * 启动顺序与旧版 user/app/main.c 完全一致（HAL_Init / SystemClock_Config / MX_*_Init
@@ -41,11 +42,15 @@ void App_Boot(void)
     App_Sm_Init();
     App_Sched_Init();
     SrvReport_Boot();
+
+    /* 5. 上位机串口命令与周期遥测（默认 JustFloat 6 通道、5ms 周期） */
+    SrvTelem_Init();
 }
 
 void App_LoopStep(void)
 {
     /* 主循环只跑慢任务；电流环硬实时部分后续在 TIM1 中断中（P3 接入） */
     App_Sched_Run();
+    SrvTelem_Poll();
     HalWdg_Refresh();
 }
