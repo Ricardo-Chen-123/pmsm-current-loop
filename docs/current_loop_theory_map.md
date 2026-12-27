@@ -265,4 +265,4 @@ u_q = R·i_q + L_q·di_q/dt + ω_e·L_d·i_d + ω_e·ψ_f
 | 2026-12-26 | ② | 新增 `simulation/scripts/loop_margins.py` 与 `results/loop_margins.csv`：补算 Ms/Mt/GM/多交越；四工况单交越，L−25% PM 最高但 Ms 与 GM 最差 |
 | 2026-12-26 | 延伸 | 归档 M08-S05 机械对象辨识要点（三路信号 / `Gm(s)` / H1+相干 / 100 µs→18°）；本阶段不做速度环 |
 | 2026-12-26 | ②④/延伸 | 按 M08 #9 补注入-采集测量边界、闭环 `T` vs 间接 `L`、通道错位（1 Ts@433 Hz=15.6°）；按 M08-T01 补灰箱定位与可辨识性（`Kt/B`、`J/B`） |
-| 2026-12-27 | 工程 | MCU 底层 SPL→HAL 切换完成（roadmap A1）：`device/` 换 ST HAL + CMSIS、`bsp_tick/uart/pwm/can` 改 HAL、PWM 热路径保持寄存器直写；Keil 0 错 0 警告，PC 42 项不变；未上板（手边仅 DAP+F103） |
+| 2026-12-27 | 工程 | MCU 底层改走 **CubeMX 标准工程**（roadmap A1，最终形态）：`STM32F427IIH6` + `.ioc`（HSE 12M/180MHz、TIM1 单端 PA8/PA9/PE13、USART2 PD5/6、CAN1 PD0/1），七层迁入独立 `User/` 目录、启动走 `app_entry` 钩子，重生成安全；PWM 热路径寄存器直写、上电默认 MOE=0；Keil 0 错 0 警告，PC 42 项不变；未上板（手边仅 DAP+F103） |

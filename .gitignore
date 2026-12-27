@@ -21,3 +21,9 @@ Thumbs.db
 __pycache__/
 *.pyc
 _sweep_tmp.json
+
+# CubeMX MDK-ARM build outputs
+mcu/MDK-ARM/pmsm_cubemx/
+mcu/MDK-ARM/DebugConfig/
+mcu/MDK-ARM/*.uvguix.*
+mcu/tests/out/

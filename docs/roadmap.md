@@ -31,7 +31,8 @@
 - [x] Keil 重排分组（core / 7 个 user 分组 / device，共 94 文件）与宏 `USE_HAL_DRIVER,STM32F427xx`
 - [x] 编译 **0 Error 0 Warning**（Code 16480 / RO 1176 / RW 120 / ZI 5664）；硬浮点保留；42 项 PC 单测不变
 - [x] 更新 `mcu/README.md` / 根 README 中“StdPeriph/SPL”的措辞
-- 2026-12-27 收口：时钟/时基/UART/PWM/CAN 均改 HAL（PWM 热路径 CCR 写入与 MOE 开关保持寄存器直写）；**未上板**（手边只有 DAP + F103），上板核对并入 A4/P2
+- 2026-12-27 收口（最终采用 **CubeMX 标准工程** 而非手工拼 HAL 目录）：在 CubeMX 里选 `STM32F427IIH6`（A 板 UFBGA176 封装）配置 HSE 12 MHz/PLL 180 MHz、TIM1、USART2(PD5/6)、CAN1(PD0/1)，生成带 `pmsm_cubemx.ioc` 的 MDK-ARM 工程；
+  七层代码放在工程内独立的 `User/` 目录，`main.c` 仅 USER CODE 区调 `App_Boot()`/`App_LoopStep()`，重生成 `.ioc` 不丢配置不冲代码。PWM 热路径 CCR/MOE 保持寄存器直写；**未上板**（手边只有 DAP + F103），上板核对并入 A4/P2
 - ⚠️ 时间盒：**2 天内收口**（2026-12-27 已完成）；原则不变：先示波器确认 PWM 波形再谈闭环，不被驱动层细节卡住
 
 ### A2 个人事务

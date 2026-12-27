@@ -1,10 +1,23 @@
-JLinkLog.txt
-.vscode/*
-mdk/DebugConfig/*
-mdk/Objects/
-mdk/*.uvguix.*
-mdk/*.map
-mdk/*.lst
-user/.DS_Store
-*.exe
-script/.vscode/*
+# Keil build outputs (CubeMX MDK-ARM layout)
+MDK-ARM/pmsm_cubemx/
+MDK-ARM/DebugConfig/
+MDK-ARM/*.uvguix.*
+MDK-ARM/*.map
+MDK-ARM/*.lst
+MDK-ARM/*.bak
+*.axf
+*.hex
+*.build_log.htm
+*.crf
+*.o
+*.d
+*.dep
+*.lnp
+build.log
+tests/out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
