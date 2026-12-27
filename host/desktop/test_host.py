@@ -563,10 +563,10 @@ def test_step_live_follow_and_large_window():
 
 
 def test_zero_line_drag_never_pauses():
-    """拖动紫色零参考线/底部 0 刻度只移动时间原点：实时与阶跃页都不暂停、不卡死刷新。"""
+    """拖零线 = 示波器水平位置调节：零线+波形一起横移、不暂停；0 恒等于最新时刻，0 右侧绝无数据（不预测未来）。"""
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QPointF, QPoint, Qt, QEvent
-    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtGui import QMouseEvent, QColor
 
     try:
         app = QApplication.instance() or QApplication([])
@@ -580,6 +580,28 @@ def test_zero_line_drag_never_pauses():
         QApplication.sendEvent(w, ev)
         app.processEvents()
 
+    def trace_pixels_right_of_zero(w):
+        """关掉十字线后渲染，统计紫色零线右侧 6px 之外的波形彩色像素数（必须为 0）。"""
+        w.crosshair_enabled = False
+        w.hover_pos = None
+        w.repaint()
+        app.processEvents()
+        img = w.grab().toImage()
+        pal = {QColor(h).rgb() & 0x00FFFFFF for h in m.PALETTE}
+        xz = w._zero_screen_x()
+        r = w._plot_rect()
+        dpr = img.devicePixelRatio() or 1.0
+        cnt = 0
+        x_start = int((max(xz, r.left()) + 5.0) * dpr)
+        x_end = int(r.right() * dpr)
+        y_start = int((r.top() + 2.0) * dpr)
+        y_end = int((r.bottom() - 2.0) * dpr)
+        for x in range(max(0, x_start), min(img.width(), x_end)):
+            for y in range(max(0, y_start), min(img.height(), y_end)):
+                if (img.pixel(x, y) & 0x00FFFFFF) in pal:
+                    cnt += 1
+        return cnt
+
     win = m.MainWindow()
     try:
         win.resize(1360, 860)
@@ -587,13 +609,13 @@ def test_zero_line_drag_never_pauses():
         t_now = 0.0
         for k in range(3001):
             t_now = k * 0.001
-            win.push_frame([1.0, 2.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
+            win.push_frame([2.0 if k % 500 < 250 else 0.0, 1.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
         w = win.wave
         w.reset_view(2.0)
         app.processEvents()
         r = w._plot_rect()
 
-        # 1) 实时波形：按住紫色零线向左拖 200 px —— 不触发 STOP，主采集与演示继续
+        # 1) 实时波形：按住紫色零线向左拖 200 px —— 零线与波形一起左移 200px，不暂停
         xz0 = w._zero_screen_x()
         p0 = QPointF(xz0, r.top() + 0.4 * r.height())
         send_mouse(w, QEvent.MouseButtonPress, p0)
@@ -601,82 +623,90 @@ def test_zero_line_drag_never_pauses():
         p1 = QPointF(xz0 - 200.0, p0.y())
         send_mouse(w, QEvent.MouseMove, p1)
         send_mouse(w, QEvent.MouseButtonRelease, p1, Qt.LeftButton, Qt.NoButton)
-        exp_dx = -200.0
         xz_after = w._zero_screen_x()
         check(not win.paused and not w.paused and w.follow_live and win.btn_pause.text() == "暂停",
               "dragging purple zero line left in live wave does NOT pause acquisition")
-        check(abs((xz_after - xz0) - exp_dx) < 0.5 and abs(w._zero_time() - (t_now + (xz_after - xz0) / r.width() * w.view_span)) < 1e-6,
-              "zero line follows mouse horizontally and moves left by 200 px")
+        check(abs((xz_after - xz0) - (-200.0)) < 0.5 and abs(w._zero_time() - t_now) < 1e-12,
+              "zero line moves left by 200 px and STAYS anchored to latest sample time (zero = newest)")
+        check(trace_pixels_right_of_zero(w) == 0,
+              "NO waveform pixels exist to the right of purple zero line (no 'predicting the future')")
 
-        # 松手后继续来新数据：零线停留在拖放后的屏幕位置，不弹回右边界
+        # 松手后继续来新数据：零线屏幕位置固定不动，新数据从 0 线涌出，0 右侧仍无数据
         for k in range(3001, 3301):
             t_now = k * 0.001
-            win.push_frame([1.0, 2.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
-        check(abs(w._zero_screen_x() - xz_after) < 0.5 and abs(w._zero_time() - (t_now + w.zero_offset)) < 1e-6,
-              "after release, moved zero line keeps its screen position while new samples arrive")
+            win.push_frame([2.0 if k % 500 < 250 else 0.0, 1.0, 0.0, 0.0, 0.0, 24.0], t_override=t_now)
+        check(abs(w._zero_screen_x() - xz_after) < 0.5 and abs(w._zero_time() - t_now) < 1e-12
+              and trace_pixels_right_of_zero(w) == 0,
+              "after release, zero line stays put at dropped screen position as new samples arrive (never future data)")
 
-        # 底部 X 轴上的紫色 0 刻度处按住拖动同样只移零点
+        # 底部 X 轴上的紫色 0 刻度处按住向右拖回右边缘：同样不暂停、零线跟随鼠标
         px_ax = QPointF(w._zero_screen_x(), r.bottom() + 10)
+        dx_back = r.right() - px_ax.x()
         send_mouse(w, QEvent.MouseButtonPress, px_ax)
-        send_mouse(w, QEvent.MouseMove, QPointF(px_ax.x() + 80.0, px_ax.y()))
-        send_mouse(w, QEvent.MouseButtonRelease, QPointF(px_ax.x() + 80.0, px_ax.y()), Qt.LeftButton, Qt.NoButton)
-        check(not win.paused and not w.paused and abs(w._zero_screen_x() - (px_ax.x() + 80.0)) < 0.5,
-              "dragging 0 tick label on X axis also moves zero without pausing")
+        send_mouse(w, QEvent.MouseMove, QPointF(px_ax.x() + dx_back, px_ax.y()))
+        send_mouse(w, QEvent.MouseButtonRelease, QPointF(px_ax.x() + dx_back, px_ax.y()), Qt.LeftButton, Qt.NoButton)
+        check(not win.paused and not w.paused and abs(w._zero_screen_x() - r.right()) < 0.5
+              and abs(w._zero_time() - t_now) < 1e-12 and trace_pixels_right_of_zero(w) == 0,
+              "dragging 0 tick label on X axis moves line without pausing; zero still equals latest sample")
 
-        # STOP 状态下拖零线也不会误恢复采集
+        # STOP 状态下拖零线也不会误恢复采集（平移视窗而 zero_t 锚定不变）
         win.toggle_pause()
         check(win.paused, "manual pause still enters STOP")
         zt_before = w.zero_t
+        vfix_before = w.current_view_end()
         pz = QPointF(w._zero_screen_x(), r.top() + 30)
         send_mouse(w, QEvent.MouseButtonPress, pz)
         send_mouse(w, QEvent.MouseMove, QPointF(pz.x() - 60.0, pz.y()))
         send_mouse(w, QEvent.MouseButtonRelease, QPointF(pz.x() - 60.0, pz.y()), Qt.LeftButton, Qt.NoButton)
-        check(win.paused and w.paused and w.zero_t < zt_before - 1e-6,
-              "dragging zero line while STOP shifts zero_t but keeps STOP active")
+        check(win.paused and w.paused and abs(w.zero_t - zt_before) < 1e-12 and w.current_view_end() > vfix_before,
+              "dragging zero line while STOP pans frozen view but keeps STOP active")
         win.resume_live()
-        check(not win.paused and w.zero_offset == 0.0 and abs(w._zero_time() - w.state.ring.last_time()) < 1e-9,
+        check(not win.paused and w.view_end_offset == 0.0 and abs(w._zero_time() - w.state.ring.last_time()) < 1e-9,
               "resume_live restores zero to right edge")
 
-        # 2) 参数与阶跃图：拖零线到图中央 -> 不暂停演示，波形继续往前跑，重绘定时器持续刷新
+        # 2) 参数与阶跃图：拖零线到图中央 -> 不暂停演示、零线=最新时刻、右侧无数据、重绘持续
         win.tabs.setCurrentIndex(1)
         sw = win.step_wave
-        win.resume_step_live(span=2.0)
+        win.resume_step_live(span=1.0)
         for k in range(3301, 3601):
             t_now = k * 0.001
             win.push_frame([2.0 if k % 400 < 200 else 0.0] * 2 + [0.0, 0.0, 0.0, 24.0], t_override=t_now)
         app.processEvents()
         rs = sw._plot_rect()
-        end0 = sw.current_view_end()
         xz_s = sw._zero_screen_x()
         ps0 = QPointF(xz_s, rs.top() + 0.3 * rs.height())
-        send_mouse(sw, QEvent.MouseButtonPress, ps0)
         target_x = rs.left() + 0.5 * rs.width()
         ps1 = QPointF(target_x, ps0.y())
+        send_mouse(sw, QEvent.MouseButtonPress, ps0)
         send_mouse(sw, QEvent.MouseMove, ps1)
         send_mouse(sw, QEvent.MouseButtonRelease, ps1, Qt.LeftButton, Qt.NoButton)
-        check(not win.paused and not sw.paused and sw.follow_live,
-              "dragging zero line in step plot never pauses main acquisition or step plot")
+        check(not win.paused and not sw.paused and sw.follow_live and abs(sw._zero_time() - t_now) < 1e-12
+              and trace_pixels_right_of_zero(sw) == 0,
+              "step plot zero-line drag: never pauses, zero = latest time, NO trace pixels right of zero")
 
-        t_before_frames = win.frames
+        f_before = win.frames
+        end_before = sw.current_view_end()
         for k in range(3601, 4101):
             t_now = k * 0.001
             win.push_frame([2.0 if k % 400 < 200 else 0.0] * 2 + [0.0, 0.0, 0.0, 24.0], t_override=t_now)
         win.dirty = True
-        win._on_repaint()   # 无鼠标移动，仅定时重绘
+        win._on_repaint()
         app.processEvents()
-        check(sw.current_view_end() > end0 + 0.4 and win.frames == t_before_frames + 500
-              and abs(sw._zero_screen_x() - target_x) < 0.5 and not win.paused,
-              "step plot keeps scrolling after zero-line drag without mouse movement")
+        check(sw.current_view_end() > end_before + 0.4 and win.frames == f_before + 500
+              and abs(sw._zero_screen_x() - target_x) < 0.5 and not win.paused
+              and abs(sw._zero_time() - t_now) < 1e-12 and trace_pixels_right_of_zero(sw) == 0,
+              "step plot keeps streaming new data out of zero line without mouse movement and still zero future pixels")
 
-        # 3) 阶跃图上普通左键拖入历史：只脱离本地跟随，不置 sw.paused（避免重绘被冻结），不停演示
+        # 3) 阶跃图上普通左键拖入历史：只脱离本地跟随，不置 sw.paused，不停演示
         p_else = QPointF(rs.left() + 0.2 * rs.width(), rs.top() + 0.5 * rs.height())
-        # 确保不在零线附近
         if abs(p_else.x() - sw._zero_screen_x()) < 20:
             p_else.setX(p_else.x() + 60)
         end_before_pan = sw.current_view_end()
+        # 精确拖入比最新时刻再早 0.3 s 的历史区（保证越过 last）
+        dx_need = ((sw.current_view_end() - sw.state.ring.last_time()) + 0.3) / sw.view_span * rs.width()
         send_mouse(sw, QEvent.MouseButtonPress, p_else)
-        send_mouse(sw, QEvent.MouseMove, QPointF(p_else.x() + 100.0, p_else.y()))
-        send_mouse(sw, QEvent.MouseButtonRelease, QPointF(p_else.x() + 100.0, p_else.y()), Qt.LeftButton, Qt.NoButton)
+        send_mouse(sw, QEvent.MouseMove, QPointF(p_else.x() + dx_need, p_else.y()))
+        send_mouse(sw, QEvent.MouseButtonRelease, QPointF(p_else.x() + dx_need, p_else.y()), Qt.LeftButton, Qt.NoButton)
         check(not sw.paused and not sw.follow_live and not win.paused and sw.current_view_end() < end_before_pan,
               "panning step plot into history freezes only local view without setting paused or stopping demo")
         win._on_repaint()

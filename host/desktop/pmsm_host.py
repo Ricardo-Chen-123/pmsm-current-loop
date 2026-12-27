@@ -44,7 +44,7 @@ from pmsm_analysis import (
 from pmsm_widgets import WaveformWidget, BodeWidget
 
 APP_TITLE = "PMSM 电流环上位机"
-APP_VER = "v0.4.1"
+APP_VER = "v0.4.2"
 
 QSS = """
 QWidget { color:#e6edf3; font-family:"Microsoft YaHei UI","Segoe UI"; font-size:13px; }
@@ -1490,7 +1490,6 @@ class MainWindow(QMainWindow):
         disp_lo, disp_hi = self._step_disp_range(m)
         self.step_wave.step_overlay = m
         self.step_wave.zero_t = m["t0"]
-        self.step_wave.zero_offset = 0.0
         self.step_wave.view_span = max(0.0005, disp_hi - disp_lo)
         self.step_wave.view_end_fixed = disp_hi
         self.step_wave.follow_live = False
@@ -1529,7 +1528,6 @@ class MainWindow(QMainWindow):
             self.step_wave.y_fixed = None
             self.step_wave.y_sm = None
             self.step_wave.zero_t = m["t0"]
-            self.step_wave.zero_offset = 0.0
             self.step_wave.step_overlay = m
             self.step_wave.set_view_window(hi, hi - lo)
             self.step_wave.update()

@@ -98,7 +98,7 @@ class WaveformWidget(QWidget):
     measureInfo = Signal(str)
     viewChanged = Signal()
 
-    HINT_TEXT = "滚轮缩放 · 拖动紫0线/0刻度只移零点(不暂停) · 双击复位 · 横轴:相对零点秒数"
+    HINT_TEXT = "滚轮缩放 · 拖动紫0线/0刻度横移波形(不暂停,0=最新时刻) · 双击复位"
 
     def __init__(self, state, parent=None):
         super().__init__(parent)
@@ -111,13 +111,12 @@ class WaveformWidget(QWidget):
         self.paused = False
         self.relative_time = True     # VOFA+ 式零点相对时间轴：0 为参考零点，负数为过去
         self.zero_t = None            # STOP/定格时锚定的内部零点时间戳
-        self.zero_offset = 0.0        # 实时模式下零参考线相对最新时刻的偏移（拖动零刻度线调整，不影响采集）
         self.stop_on_pan = True       # False 时（如阶跃分析图）平移只改本地视窗，绝不置 paused
         self._zero_drag_active = False
         self._zero_hover = False
         self._zero_drag_start_x = 0.0
-        self._zero_drag_start_offset = 0.0
-        self._zero_drag_start_zero_t = 0.0
+        self._zero_drag_start_voff = 0.0
+        self._zero_drag_start_vfix = 0.0
         self.y_mag = 1.0
         self.y_sm = None
         self.y_fixed = None          # 手动设定的 Y 显示窗口 (ymin, ymax)；None 为自动缩放
@@ -167,14 +166,12 @@ class WaveformWidget(QWidget):
             self.view_end_fixed = end_now
             self.follow_live = False
             self.view_end_offset = 0.0
-            self.zero_offset = 0.0
             self.zero_t = last                  # 零点锚定在 STOP 时刻的最新数据时刻
         elif not flag and self.paused:
             self.paused = False
             self.follow_live = True
             self.view_end_fixed = last
             self.view_end_offset = 0.0
-            self.zero_offset = 0.0
             self.zero_t = last
         else:
             self.paused = flag
@@ -188,20 +185,18 @@ class WaveformWidget(QWidget):
         return last + self.view_end_offset
 
     def _zero_time(self):
-        """显示坐标 0 对应的内部时间戳：实时跟随为最新时刻+zero_offset，STOP/回看为冻结零点。"""
+        """显示坐标 0 对应的内部时间戳：实时跟随恒为最新采样时刻 last（数据永不越过 0 到未来），STOP/回看为冻结零点。"""
         if not self.relative_time:
             return 0.0
         if (self.paused or not self.follow_live) and self.zero_t is not None:
             return self.zero_t
-        last = self.state.ring.last_time() if len(self.state.ring) else 0.0
-        return last + self.zero_offset
+        return self.state.ring.last_time() if len(self.state.ring) else 0.0
 
     def set_follow_latest(self):
         self.paused = False
         self.follow_live = True
         self.view_end_fixed = self.state.ring.last_time() if len(self.state.ring) else 0.0
         self.view_end_offset = 0.0
-        self.zero_offset = 0.0
         self.zero_t = self.view_end_fixed
         self.viewChanged.emit()
         self.update()
@@ -452,12 +447,13 @@ class WaveformWidget(QWidget):
         r = self._plot_rect()
 
         if self._zero_drag_active:
-            # 只移动零点参考线位置（相对时间原点），绝不修改 paused / follow_live，演示与采集继续跑
-            dt_shift = (pos.x() - self._zero_drag_start_x) / max(1.0, r.width()) * self.view_span
-            if self.paused or not self.follow_live:
-                self.zero_t = self._zero_drag_start_zero_t + dt_shift
+            # 水平位置调节：零线与整条波形一起水平移动（零点始终钉在最新数据时刻 last，数据不越过 0）。
+            # 绝不修改 paused / follow_live，实时演示与采集继续跑；0 右侧仅为空白未来时间窗，无数据。
+            dx_sec = (pos.x() - self._zero_drag_start_x) / max(1.0, r.width()) * self.view_span
+            if not self.paused and self.follow_live:
+                self.view_end_offset = self._zero_drag_start_voff - dx_sec
             else:
-                self.zero_offset = self._zero_drag_start_offset + dt_shift
+                self.view_end_fixed = self._zero_drag_start_vfix - dx_sec
             self.hover_pos = pos if r.contains(pos) else None
             self.viewChanged.emit()
             self.update()
@@ -583,8 +579,8 @@ class WaveformWidget(QWidget):
                 if self._hit_zero_line(pos):
                     self._zero_drag_active = True
                     self._zero_drag_start_x = pos.x()
-                    self._zero_drag_start_offset = self.zero_offset
-                    self._zero_drag_start_zero_t = self._zero_time()
+                    self._zero_drag_start_voff = self.view_end_offset
+                    self._zero_drag_start_vfix = self.current_view_end()
                     self.setCursor(Qt.SizeHorCursor)
                     self.update()
                     return
