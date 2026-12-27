@@ -39,7 +39,7 @@
 | 0 | 动力学+控制建模与仿真（离散 z 域模型、稳定边界、PM、扫频自验证、误差预算、抗饱和、采样延迟） | [`simulation/`](simulation/) | ✅ Level 1 完成（电压源模型 + 12-bit 量化） |
 | 1 | 前置标定（ADC 偏置/增益、电角度零点、死区前馈） | — | ⏳ 计划中 |
 | 2 | 参数地图 R(T) / Ld,Lq(I) / ψ | — | ⏳ 计划中 |
-| 3 | MCU 电流环实现（F427，SPL 裸机工程） | [`mcu/`](mcu/) | 🚧 P0+P1 完成 + P2 PWM 草案：七层架构（app/service/control/algo/hal/bsp/config）、参数双缓冲+在线热更新、中断安全故障锁存、控制快照 seqlock、状态机/调度器、FOC 数学层（PC 42 项对拍通过）、TIM1 互补 PWM 驱动（未上板），Keil 0 错 0 警告；ADC/编码器与电流环中断待接入；架构问答见 [docs/p0_p1_architecture_qa.md](docs/p0_p1_architecture_qa.md) |
+| 3 | MCU 电流环实现（F427，HAL 裸机工程） | [`mcu/`](mcu/) | 🚧 P0+P1 完成 + P2 PWM 草案（2026-12-27 底层由 SPL 切到 ST HAL + CMSIS）：七层架构（app/service/control/algo/hal/bsp/config）、参数双缓冲+在线热更新、中断安全故障锁存、控制快照 seqlock、状态机/调度器、FOC 数学层（PC 42 项对拍通过）、TIM1 互补 PWM 驱动（HAL 初始化 + 热路径寄存器直写，未上板），Keil 0 错 0 警告；ADC/编码器与电流环中断待接入；架构问答见 [docs/p0_p1_architecture_qa.md](docs/p0_p1_architecture_qa.md) |
 | 4 | 自验证（d 轴正弦注入 → 整周期 DFT → Bode / PM / 等效延迟） | `simulation/`（仿真版） / `mcu/`（板载版） | 🚧 仿真版已完成并通过解析核对，板载版待做 |
 | 5 | 自测误差预算（注入幅值、窗长泄漏、量化、抖动） | `simulation/` | ✅ 仿真版 v0 |
 | 6 | 稳定边界（L/R 失配下的 k_crit、PM、Ms、GM 与多交越） | `simulation/` | ✅ 仿真版完成（四工况；单交越，Ms ≤ 1.34） |
@@ -113,7 +113,7 @@ simulation/            Simulink 模型 + 纯 Python 复算脚本 + 结果 + 图 
   results/             pm_vs_k.csv、sweep_dft.csv、loop_margins.csv
   figs/                Bode、PM vs k、各项扫频/失配/延迟截图
   notes/               Level1_实验记录_2026-12-23.md
-mcu/                   STM32F427 裸机 SPL 七层架构工程（Keil AC5，0 Error 0 Warning；P0+P1+P2 草案，含 tests/ PC 单测）
+mcu/                   STM32F427 裸机 HAL 七层架构工程（Keil AC5，0 Error 0 Warning；P0+P1+P2 草案，含 tests/ PC 单测）
 host/                  桌面上位机（PySide6 单文件 exe，pyserial 直连串口，源码 + 构建脚本）
 fpga/                  GW2A-18 工程（计划中）
 hardware/              功率级 / AD7606 / 电机 / 测量（计划中）
@@ -194,4 +194,4 @@ Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave
 - 仿真 Level 1 用的是电压源对象近似 `1/(0.001s+2)`，不含磁饱和/温升的真实物理模型，失配靠改 R/L 数值模拟
 - 量化误差预算只做了 12-bit ADC/PWM 的静态模型，未含真实采样保持电路噪声
 - 底盘的实测是速度环（1 kHz、下层有 C620 电流环），不能数值对照，只作为定性动机
-- 本项目不开源任何 RoboVigor 战队内部代码；`mcu/` 仅含 ST 官方 StdPeriph 驱动和本人自写的应用层
+- 本项目不开源任何 RoboVigor 战队内部代码；`mcu/` 仅含 ST 官方 HAL + CMSIS 驱动和本人自写的应用层

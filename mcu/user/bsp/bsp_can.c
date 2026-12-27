@@ -1,118 +1,169 @@
 #include "bsp_can.h"
 
+#include "stm32f4xx_hal.h"
+#include "board_config.h"
+
+/*
+ * CAN1ÔºàPD0=RX / PD1=TXÔºå1 MbpsÔºâ‰∏é C620 ÁîµË∞ÉÂõû‰º†Ëß£ÊûêÔºàÂéüÂ∫ïÁõòÊ®°ÂùóËøÅÂÖ•ÔºåHAL ÁâàÔºâ„ÄÇ
+ * ÂàùÂßãÂåñ‰∏éÊî∂ÂèëËµ∞ HALÔºõ‰∏≠Êñ≠ÂÖ•Âè£ CAN1_RX0_IRQHandler -> HAL_CAN_IRQHandler„ÄÇ
+ */
+
+#define BSP_CAN_PRESCALER   3U
+#define BSP_CAN_BS1         CAN_BS1_9TQ
+#define BSP_CAN_BS2         CAN_BS2_5TQ
+
+static CAN_HandleTypeDef s_hcan1;
+
+volatile int16_t motor_rpm[4];
+volatile int16_t motor_cur[4];
+volatile uint16_t motor_angle[4];   /* C620 Âõû‰º†ËΩ¨Â≠êÊú∫Ê¢∞Ëßí 0~8191 */
+
+void HAL_CAN_MspInit(CAN_HandleTypeDef *hcan)
+{
+    GPIO_InitTypeDef gpio = {0};
+
+    if (hcan->Instance != CAN1)
+    {
+        return;
+    }
+
+    __HAL_RCC_GPIOD_CLK_ENABLE();
+    __HAL_RCC_CAN1_CLK_ENABLE();
+
+    gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    gpio.Alternate = GPIO_AF9_CAN1;
+    HAL_GPIO_Init(GPIOD, &gpio);
+}
 
 void CAN_INIT(void)
 {
-	RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOD, ENABLE);
-	RCC_APB1PeriphClockCmd(RCC_APB1Periph_CAN1, ENABLE);
-	
-	
-	GPIO_InitTypeDef GPIO_InitStructure;
-	
-	GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF;
-	GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
-	GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_1;
-	GPIO_InitStructure.GPIO_PuPd  = GPIO_PuPd_UP;
-	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_100MHz;
-	GPIO_Init(GPIOD, &GPIO_InitStructure);
-	
-	GPIO_PinAFConfig(GPIOD, GPIO_PinSource0, GPIO_AF_CAN1);
-	GPIO_PinAFConfig(GPIOD, GPIO_PinSource1, GPIO_AF_CAN1);
+    CAN_FilterTypeDef filter = {0};
 
-	CAN_InitTypeDef CAN_InitStructure;
-	
-	CAN_InitStructure.CAN_ABOM = ENABLE;   /* [–ﬁ∏ƒ] ◊‘∂Ø¿Îœﬂª÷∏¥£ªDISABLE  ±√ªΩ”µÁµ˜ª·“ª÷±¿Îœﬂ */
-	CAN_InitStructure.CAN_AWUM = DISABLE;
-  CAN_InitStructure.CAN_BS1 = CAN_BS1_9tq;
-	CAN_InitStructure.CAN_BS2 = CAN_BS2_5tq;
-	CAN_InitStructure.CAN_Mode      = CAN_Mode_Normal;
-	CAN_InitStructure.CAN_NART      = DISABLE;
-	CAN_InitStructure.CAN_Prescaler = 3;
-	CAN_InitStructure.CAN_RFLM      = DISABLE;
-	CAN_InitStructure.CAN_SJW       = CAN_SJW_1tq;
-	CAN_InitStructure.CAN_TTCM      = DISABLE;
-	CAN_InitStructure.CAN_TXFP      = DISABLE;
-	CAN_Init(CAN1, &CAN_InitStructure);
-	
-	CAN_FilterInitTypeDef CAN_FilterInitStructure;
-	
-	CAN_FilterInitStructure.CAN_FilterActivation     = ENABLE;
-	CAN_FilterInitStructure.CAN_FilterFIFOAssignment = CAN_Filter_FIFO0;
-	CAN_FilterInitStructure.CAN_FilterIdHigh         = 0x0000;
-	CAN_FilterInitStructure.CAN_FilterIdLow          = 0x0000;
-	CAN_FilterInitStructure.CAN_FilterMaskIdHigh     = 0x0000;
-	CAN_FilterInitStructure.CAN_FilterMaskIdLow      = 0x0000;
-	CAN_FilterInitStructure.CAN_FilterMode           = CAN_FilterMode_IdMask;
-	CAN_FilterInitStructure.CAN_FilterNumber         = 0;
-	CAN_FilterInitStructure.CAN_FilterScale          = CAN_FilterScale_32bit;
-	CAN_FilterInit(&CAN_FilterInitStructure);
+    s_hcan1.Instance = CAN1;
+    s_hcan1.Init.Prescaler = BSP_CAN_PRESCALER;
+    s_hcan1.Init.Mode = CAN_MODE_NORMAL;
+    s_hcan1.Init.SyncJumpWidth = CAN_SJW_1TQ;
+    s_hcan1.Init.TimeSeg1 = BSP_CAN_BS1;
+    s_hcan1.Init.TimeSeg2 = BSP_CAN_BS2;
+    s_hcan1.Init.TimeTriggeredMode = DISABLE;
+    s_hcan1.Init.AutoBusOff = ENABLE;          /* Ëá™Âä®Á¶ªÁ∫øÊÅ¢Â§çÔºõ‰∏çÊé•ÁîµË∞ÉÊó∂‰πü‰øùÊåÅÂèØÊÅ¢Â§ç */
+    s_hcan1.Init.AutoWakeUp = DISABLE;
+    s_hcan1.Init.AutoRetransmission = ENABLE;  /* Âéü SPLÔºöCAN_NART = DISABLE */
+    s_hcan1.Init.ReceiveFifoLocked = DISABLE;
+    s_hcan1.Init.TransmitFifoPriority = DISABLE;
+    if (HAL_CAN_Init(&s_hcan1) != HAL_OK)
+    {
+        return;
+    }
 
-  NVIC_InitTypeDef NVIC_InitStructure;
-   
-	NVIC_InitStructure.NVIC_IRQChannel                   = CAN1_RX0_IRQn;
-	NVIC_InitStructure.NVIC_IRQChannelCmd                = ENABLE;
-	NVIC_InitStructure.NVIC_IRQChannelPreemptionPriority = 1;
-	NVIC_InitStructure.NVIC_IRQChannelSubPriority        = 0;
-	NVIC_Init(&NVIC_InitStructure);
-	CAN_ITConfig(CAN1, CAN_IT_FMP0, ENABLE);
+    /* ÂÖ®ÈÄöËøáÔºö32 ‰ΩçÊé©Á†ÅÂÖ® 0ÔºåFIFO0 */
+    filter.FilterBank = 0U;
+    filter.FilterMode = CAN_FILTERMODE_IDMASK;
+    filter.FilterScale = CAN_FILTERSCALE_32BIT;
+    filter.FilterIdHigh = 0U;
+    filter.FilterIdLow = 0U;
+    filter.FilterMaskIdHigh = 0U;
+    filter.FilterMaskIdLow = 0U;
+    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
+    filter.FilterActivation = CAN_FILTER_ENABLE;
+    if (HAL_CAN_ConfigFilter(&s_hcan1, &filter) != HAL_OK)
+    {
+        return;
+    }
 
+    if (HAL_CAN_Start(&s_hcan1) != HAL_OK)
+    {
+        return;
+    }
+    if (HAL_CAN_ActivateNotification(&s_hcan1, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK)
+    {
+        return;
+    }
+
+    HAL_NVIC_SetPriority(CAN1_RX0_IRQn, BOARD_IRQ_PRIO_CAN, 0U);
+    HAL_NVIC_EnableIRQ(CAN1_RX0_IRQn);
 }
 
 void CAN_Send_4(CAN_TypeDef *CANx, uint32_t id, int16_t c0, int16_t c1, int16_t c2, int16_t c3)
 {
-	CanTxMsg msg;
-	uint8_t mb;
-	uint32_t to;
+    CAN_TxHeaderTypeDef tx = {0};
+    uint8_t data[8];
+    uint32_t mailbox;
+    uint32_t to;
 
-	/* ===== [–ﬁ∏ƒ] œ»∂º«Â¡„£¨±‹√‚Œ¥≥ı ºªØ◊÷∂Œ–¥Ω¯ºƒ¥Ê∆˜ ===== */
-	msg.StdId = 0;
-	msg.ExtId = 0;
+    if (CANx != CAN1)
+    {
+        return;   /* ÂΩìÂâçÂè™ÂàùÂßãÂåñ CAN1 */
+    }
 
-  if (id <= 0x7FF) 
-	{
-		msg.StdId = id;
-		msg.IDE   = CAN_Id_Standard;
-  } 
-	else 
-	{
-		msg.ExtId = id;
-		msg.IDE   = CAN_Id_Extended;
-  }
-	
-	msg.RTR   = CAN_RTR_Data;
-	msg.DLC   = 0x08;
-	
-	msg.Data[0] = (uint8_t)(c0 >> 8); msg.Data[1] = (uint8_t)(c0 & 0xFF);
-	msg.Data[2] = (uint8_t)(c1 >> 8); msg.Data[3] = (uint8_t)(c1 & 0xFF);
-	msg.Data[4] = (uint8_t)(c2 >> 8); msg.Data[5] = (uint8_t)(c2 & 0xFF);
-	msg.Data[6] = (uint8_t)(c3 >> 8); msg.Data[7] = (uint8_t)(c3 & 0xFF);
+    tx.StdId = 0U;
+    tx.ExtId = 0U;
+    if (id <= 0x7FFUL)
+    {
+        tx.StdId = id;
+        tx.IDE = CAN_ID_STD;
+    }
+    else
+    {
+        tx.ExtId = id;
+        tx.IDE = CAN_ID_EXT;
+    }
+    tx.RTR = CAN_RTR_DATA;
+    tx.DLC = 8U;
+    tx.TransmitGlobalTime = DISABLE;
 
-	mb = CAN_Transmit(CANx, &msg);   /* [–ﬁ∏ƒ] ‘≠¿¥”≤±‡¬Î CAN1£¨∏ƒŒ™”√≤Œ ˝ CANx */
-	if (mb == CAN_TxStatus_NoMailBox) return;          /* ” œ‰¬˙æÕ∂™’‚÷°£¨œ¬“ª≈ƒ‘Ÿ∑¢ */
+    data[0] = (uint8_t)((uint16_t)c0 >> 8);
+    data[1] = (uint8_t)((uint16_t)c0 & 0xFFU);
+    data[2] = (uint8_t)((uint16_t)c1 >> 8);
+    data[3] = (uint8_t)((uint16_t)c1 & 0xFFU);
+    data[4] = (uint8_t)((uint16_t)c2 >> 8);
+    data[5] = (uint8_t)((uint16_t)c2 & 0xFFU);
+    data[6] = (uint8_t)((uint16_t)c3 >> 8);
+    data[7] = (uint8_t)((uint16_t)c3 & 0xFFU);
 
-	/* [–ﬁ∏ƒ] ≥¨ ±º∆ ˝∑≈¥ÛµΩ 50000£®ø’◊™‘ºº∏ ms ƒ⁄ÕÀ≥ˆ£©£¨±‹√‚ªπ√ª∑¢ÕÍæÕÕÀ≥ˆ */
-	for (to = 0; to < 50000; to++) {
-			if (CAN_TransmitStatus(CANx, mb) == CAN_TxStatus_Ok) break;
-	}
+    if (HAL_CAN_AddTxMessage(&s_hcan1, &tx, data, &mailbox) != HAL_OK)
+    {
+        return;   /* ÈÇÆÁÆ±Êª°Â∞±‰∏¢ËøôÂ∏ßÔºå‰∏ã‰∏ÄÊãçÂÜçÂèë */
+    }
 
+    /* Ë∂ÖÊó∂ËÆ°Êï∞‰∏é SPL Áâà‰∏ÄËá¥ÔºöÁ©∫ËΩ¨Á∫¶Âá† ms ÂÜÖÈÄÄÂá∫ */
+    for (to = 0U; to < 50000U; to++)
+    {
+        if (HAL_CAN_IsTxMessagePending(&s_hcan1, mailbox) == 0U)
+        {
+            break;
+        }
+    }
 }
-
-volatile int16_t motor_rpm[4];
-volatile int16_t motor_cur[4];
-volatile uint16_t motor_angle[4];   /* C620 ªÿ¥´◊™◊”ª˙–µΩ« 0~8191 */
 
 void CAN1_RX0_IRQHandler(void)
 {
-	CanRxMsg rx;
-	if (CAN_GetITStatus(CAN1, CAN_IT_FMP0) == RESET) return;
-	CAN_Receive(CAN1, CAN_FIFO0, &rx);
-
-	if (rx.StdId >= 0x201 && rx.StdId <= 0x204) {
-		uint8_t idx = (uint8_t)(rx.StdId - 0x201);
-		motor_angle[idx] = (uint16_t)((((uint16_t)rx.Data[0] << 8) | rx.Data[1]) & 0x1FFF); /* 0~8191 ª˙–µΩ« */
-		motor_rpm[idx] = (int16_t)((rx.Data[2] << 8) | rx.Data[3]);   /* ¥Û∂À rpm */
-		motor_cur[idx] = (int16_t)((rx.Data[4] << 8) | rx.Data[5]);
-	}
+    HAL_CAN_IRQHandler(&s_hcan1);
 }
 
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
+{
+    CAN_RxHeaderTypeDef rx = {0};
+    uint8_t data[8];
+    uint8_t idx;
 
+    if (hcan->Instance != CAN1)
+    {
+        return;
+    }
+    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx, data) != HAL_OK)
+    {
+        return;
+    }
+
+    if ((rx.IDE == CAN_ID_STD) && (rx.StdId >= 0x201U) && (rx.StdId <= 0x204U))
+    {
+        idx = (uint8_t)(rx.StdId - 0x201U);
+        motor_angle[idx] = (uint16_t)((((uint16_t)data[0] << 8) | (uint16_t)data[1]) & 0x1FFFU);
+        motor_rpm[idx] = (int16_t)(((uint16_t)data[2] << 8) | (uint16_t)data[3]);
+        motor_cur[idx] = (int16_t)(((uint16_t)data[4] << 8) | (uint16_t)data[5]);
+    }
+}

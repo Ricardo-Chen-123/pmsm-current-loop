@@ -1,6 +1,6 @@
 # 项目路线图（按真实校历滚动更新）
 
-> 更新：2026-12-26 ｜ 下一次滚动检查：离校前（最后一门考试后）
+> 更新：2026-12-27 ｜ 下一次滚动检查：离校前（最后一门考试后）
 > 理论清单见 [`current_loop_theory_map.md`](current_loop_theory_map.md)；当前固件状态见 [`../mcu/README.md`](../mcu/README.md)。
 
 ## 排期依据（先写死约束）
@@ -27,11 +27,12 @@
 **目标**：上板前完成 HAL 切换；用示波器确认 TIM1 互补 PWM / 死区 / 更新频率；拍板采样路线；把个人事务清掉，寒假安心学 FPGA。
 
 ### A1 SPL → HAL 切换（上板前，限时完成）
-- [ ] 用 CubeMX 只取 HAL 驱动 + CMSIS（不用生成的 main）；只换 `mcu/device/` 与 `bsp/` 实现，`app/service/control/algo` 不动
-- [ ] Keil 加 HAL 分组与宏 `USE_HAL_DRIVER, STM32F427xx`，保留现有 7 个 user 分组
-- [ ] 编译 **0 Error 0 Warning**；硬浮点确认；42 项 PC 单测不变
-- [ ] 更新 `mcu/README.md` / 根 README 中“StdPeriph/SPL”的措辞
-- ⚠️ 时间盒：**2 天内收口**；若卡住，先用现有 SPL 草案上板核 PWM，HAL 切换挪到寒假（不需要电机）
+- [x] 取 HAL 驱动 + CMSIS 头（本机 CubeF4 1.27.1，不用 CubeMX 生成的 main）；只换 `mcu/device/`、`core/`、`bsp/` 实现与引脚宏，`app/service/control/algo/hal` 逻辑不动
+- [x] Keil 重排分组（core / 7 个 user 分组 / device，共 94 文件）与宏 `USE_HAL_DRIVER,STM32F427xx`
+- [x] 编译 **0 Error 0 Warning**（Code 16480 / RO 1176 / RW 120 / ZI 5664）；硬浮点保留；42 项 PC 单测不变
+- [x] 更新 `mcu/README.md` / 根 README 中“StdPeriph/SPL”的措辞
+- 2026-12-27 收口：时钟/时基/UART/PWM/CAN 均改 HAL（PWM 热路径 CCR 写入与 MOE 开关保持寄存器直写）；**未上板**（手边只有 DAP + F103），上板核对并入 A4/P2
+- ⚠️ 时间盒：**2 天内收口**（已完成）；若再卡住，先用 SPL 草案上板核 PWM 的思路同样适用于当前 HAL 版：先示波器看波形再谈闭环
 
 ### A2 个人事务
 - [ ] GitHub 2FA：**截止 2027-02-08 00:00 UTC**，离校前开完（TOTP + 离线保存 recovery codes）

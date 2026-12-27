@@ -1,5 +1,5 @@
 /*
- * 单电机 PMSM 电流环（STM32F427II，裸机 StdPeriph）
+ * 单电机 PMSM 电流环（STM32F427II，裸机 HAL，控制中断保留寄存器直写）
  * 架构：app / service / control / algo / hal / bsp / config
  * 本文件只做启动顺序与主循环，不放任何业务逻辑。
  */
