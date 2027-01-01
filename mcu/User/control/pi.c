@@ -80,9 +80,55 @@ void Pi_Track(PiCtrl_t *pi, float output)
     pi->err   = 0.0f;
 }
 
-float Pi_Calc(PiCtrl_t *pi, float ref, float fb)
+float Pi_CalcUnsat(PiCtrl_t *pi, float ref, float fb)
+{
+    if (pi == 0)
+    {
+        return 0.0f;
+    }
+    pi->err = ref - fb;
+    return pi->kp * pi->err + pi->integ;
+}
+
+void Pi_ApplyUpdate(PiCtrl_t *pi, float u_unsat, float u_applied)
+{
+    if (pi == 0)
+    {
+        return;
+    }
+    pi->integ += pi->dt * (pi->ki * pi->err + pi->kaw * (u_applied - u_unsat));
+    pi->integ = pi_clamp(pi->integ, -pi->out_limit, pi->out_limit);
+    pi->out   = pi_clamp(u_applied, -pi->out_limit, pi->out_limit);
+}
+
+void Pi_HoldOutput(PiCtrl_t *pi, float u_out)
+{
+    if (pi == 0)
+    {
+        return;
+    }
+    pi->out = pi_clamp(u_out, -pi->out_limit, pi->out_limit);
+}
+
+void Pi_PresetForTarget(PiCtrl_t *pi, float v_target, float ref, float fb)
 {
     float e;
+    float integ_pre;
+
+    if (pi == 0)
+    {
+        return;
+    }
+
+    e = ref - fb;
+    integ_pre = v_target - pi->kp * e;
+    pi->err   = e;
+    pi->integ = pi_clamp(integ_pre, -pi->out_limit, pi->out_limit);
+    pi->out   = pi_clamp(pi->kp * pi->err + pi->integ, -pi->out_limit, pi->out_limit);
+}
+
+float Pi_Calc(PiCtrl_t *pi, float ref, float fb)
+{
     float u_unsat;
     float u;
 
@@ -91,14 +137,8 @@ float Pi_Calc(PiCtrl_t *pi, float ref, float fb)
         return 0.0f;
     }
 
-    e = ref - fb;
-    u_unsat = pi->kp * e + pi->integ;
+    u_unsat = Pi_CalcUnsat(pi, ref, fb);
     u = pi_clamp(u_unsat, -pi->out_limit, pi->out_limit);
-
-    pi->integ += pi->dt * (pi->ki * e + pi->kaw * (u - u_unsat));
-    pi->integ = pi_clamp(pi->integ, -pi->out_limit, pi->out_limit);
-
-    pi->err = e;
-    pi->out = u;
+    Pi_ApplyUpdate(pi, u_unsat, u);
     return u;
 }

@@ -1,8 +1,5 @@
 #include "app_sm.h"
 
-#include "algo_adaptive.h"
-#include "algo_calib.h"
-#include "algo_selftest.h"
 #include "foc_ctrl.h"
 #include "hal_pwm.h"
 #include "srv_fault.h"
@@ -11,6 +8,8 @@
 
 #define APP_ALIGN_TIME_MS       200u    /* 预定位占位时长 */
 #define APP_OPEN_LOOP_TIME_MS   100u    /* 开环占位时长 */
+#define APP_ADC_CHECK_TIME_MS   50u     /* ADC 零偏自检窗口（P1 不放在线参数地图辨识） */
+#define APP_ADC_CHECK_TIME_MS   50u     /* ADC 零偏自检窗口（P1 不放在线参数地图辨识） */
 
 static AppState_t s_state = APP_STATE_INIT;
 static bool s_run_request = false;
@@ -39,7 +38,6 @@ static void app_state_enter(AppState_t next)
 
     case APP_STATE_CALIB:
         FocCtrl_Reset(&s_foc);
-        AlgoCalib_Init();
         break;
 
     case APP_STATE_FAULT:
@@ -59,8 +57,6 @@ void App_Sm_Init(void)
     s_state_ms = 0u;
     s_iq_ref_a = 0.0f;
     FocCtrl_Init(&s_foc, SrvParam_GetActive());
-    AlgoAdaptive_Init();
-    AlgoSelfTest_Init();
     app_state_enter(APP_STATE_INIT);
 }
 
@@ -92,7 +88,9 @@ void App_Sm_Tick1ms(void)
         break;
 
     case APP_STATE_CALIB:
-        if (AlgoCalib_Tick1ms(SrvParam_GetActive()))
+        /* P1 已删除在线 R(T)/L(I)/psi 参数地图标定；此状态保留枚举编号兼容遥测，
+         * 暂作 ADC 零偏自检占位窗口，G4 注入组 ADC 接入后在此读取真实零偏均值 */
+        if (s_state_ms >= APP_ADC_CHECK_TIME_MS)
         {
             app_state_enter(APP_STATE_ALIGN);
         }

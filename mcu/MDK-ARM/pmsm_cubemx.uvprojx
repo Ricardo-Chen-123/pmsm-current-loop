@@ -337,7 +337,7 @@
               <MiscControls />
               <Define>USE_HAL_DRIVER,STM32F427xx</Define>
               <Undefine />
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../User/app;../User/service;../User/control;../User/algo;../User/hal;../User/bsp;../User/config</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../User/app;../User/service;../User/control;../User/hal;../User/bsp;../User/config</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -662,41 +662,6 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>User/algo</GroupName>
-          <Files>
-            <File>
-              <FileName>algo_adaptive.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../User/algo/algo_adaptive.c</FilePath>
-            </File>
-            <File>
-              <FileName>algo_adaptive.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>../User/algo/algo_adaptive.h</FilePath>
-            </File>
-            <File>
-              <FileName>algo_calib.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../User/algo/algo_calib.c</FilePath>
-            </File>
-            <File>
-              <FileName>algo_calib.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>../User/algo/algo_calib.h</FilePath>
-            </File>
-            <File>
-              <FileName>algo_selftest.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../User/algo/algo_selftest.c</FilePath>
-            </File>
-            <File>
-              <FileName>algo_selftest.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>../User/algo/algo_selftest.h</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
           <GroupName>User/hal</GroupName>
           <Files>
             <File>
@@ -783,16 +748,6 @@
               <FileName>bsp_adc.h</FileName>
               <FileType>5</FileType>
               <FilePath>../User/bsp/bsp_adc.h</FilePath>
-            </File>
-            <File>
-              <FileName>bsp_can.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>../User/bsp/bsp_can.c</FilePath>
-            </File>
-            <File>
-              <FileName>bsp_can.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>../User/bsp/bsp_can.h</FilePath>
             </File>
             <File>
               <FileName>bsp_crit.c</FileName>

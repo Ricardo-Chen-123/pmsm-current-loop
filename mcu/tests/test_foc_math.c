@@ -243,6 +243,8 @@ static void test_foc_closed_loop(void)
     in.id_ref_a = 0.0f;
     in.iq_ref_a = iq_ref;
     in.enable = 1;
+    in.bridge_mode = FOC_BRIDGE_NORMAL;
+    in.omega_e_rad_s = 0.0f;
 
     for (k = 0; k < 300; k++)
     {
@@ -314,8 +316,8 @@ static void test_config(void)
     CtlParams_t bad;
 
     Cfg_LoadDefaults(&p);
-    check(nearf(p.pole_pairs, 7.0f, 1e-6f) && p.kp_d > 0.0f && p.ki_d > 0.0f && p.kaw_d > 0.0f,
-          "Defaults load expected M3508 pole pairs and PI gains");
+    check(nearf(p.pole_pairs, 4.0f, 1e-6f) && p.kp_d > 0.0f && p.ki_d > 0.0f && p.kaw_d > 0.0f,
+          "Defaults load expected P1 assumed 4-pole-pair small PMSM params and PI gains");
 
     bad = p;
     bad.ld_h = 0.0f;
@@ -381,6 +383,8 @@ static void test_foc_hot_update(void)
     in.id_ref_a = 0.0f;
     in.iq_ref_a = 5.0f;
     in.enable = 1u;
+    in.bridge_mode = FOC_BRIDGE_NORMAL;
+    in.omega_e_rad_s = 0.0f;
     for (k = 0; k < 20; k++)
     {
         FocCtrl_Run(&ctrl, &cfg, &in, &out);
@@ -445,6 +449,244 @@ static void test_snapshot(void)
           "Null snapshot args are ignored/rejected safely");
 }
 
+
+/* 静止转子（theta=0）下的 αβ 恒值输入辅助：构造三相使 Clarke 后精确还原 (ial, ibe) */
+static void set_abc_from_ab(FocInput_t *in, float ial, float ibe)
+{
+    in->ia = ial;
+    in->ib = -0.5f * ial + 0.86602540378f * ibe;
+    in->ic = -0.5f * ial - 0.86602540378f * ibe;
+}
+
+static void test_pi_bumpless_and_circle_backcalc(void)
+{
+    PiCtrl_t pi;
+    FocCtrl_t ctrl;
+    CtlParams_t cfg;
+    FocInput_t in;
+    FocOutput_t out;
+    float u;
+
+    /* 非零误差下的解析预置：integ = v_target - kp*e，err 不被强行清零 */
+    Pi_Init(&pi, 2.0f, 50.0f, 25.0f, 0.001f, 20.0f);
+    Pi_PresetForTarget(&pi, 6.0f, 2.0f, 1.0f);
+    check(nearf(pi.integ, 4.0f, 1e-5f) && nearf(pi.err, 1.0f, 1e-6f) &&
+          nearf(pi.out, 6.0f, 1e-5f),
+          "Pi_PresetForTarget sets integ = v_target - kp*e with non-zero err");
+    u = Pi_Calc(&pi, 2.0f, 1.0f);
+    check(nearf(u, 6.0f, 1e-4f), "Prescribed target yields continuous voltage output");
+
+    /* 圆限幅回代一致性：pi->out 必须等于圆限幅后的施加电压，而非限幅前单轴输出 */
+    Cfg_LoadDefaults(&cfg);
+    FocCtrl_Init(&ctrl, &cfg);
+    memset(&in, 0, sizeof(in));
+    set_abc_from_ab(&in, 0.0f, 0.0f);
+    in.theta_mech_rad = 0.0f;
+    in.vbus_v = 24.0f;
+    in.id_ref_a = 20.0f;   /* 触发大误差使电压远超圆限幅 */
+    in.iq_ref_a = 20.0f;
+    in.enable = 1u;
+    in.bridge_mode = FOC_BRIDGE_NORMAL;
+    FocCtrl_Run(&ctrl, &cfg, &in, &out);
+    check(nearf(ctrl.pi_d.out, out.vd_v, 1e-5f) && nearf(ctrl.pi_q.out, out.vq_v, 1e-5f) &&
+          sqrtf(out.vd_v * out.vd_v + out.vq_v * out.vq_v) <= out.v_limit_v + 1e-3f,
+          "FocCtrl back-calculates PI output with final circle-limited voltage");
+}
+
+static void test_p1_strategies_and_observer(void)
+{
+    CtlParams_t cfg;
+    FocCtrl_t cA, cB, cC, cD;
+    FocInput_t in;
+    FocOutput_t oA, oB, oC, oD;
+    float integ_q_before;
+    int k;
+
+    Cfg_LoadDefaults(&cfg);
+    memset(&in, 0, sizeof(in));
+    in.theta_mech_rad = 0.0f;
+    in.vbus_v = 24.0f;
+    in.id_ref_a = 0.0f;
+    in.iq_ref_a = 4.0f;
+    in.enable = 1u;
+    in.omega_e_rad_s = 0.0f;
+
+    FocCtrl_Init(&cA, &cfg);
+    FocCtrl_Init(&cB, &cfg);
+    FocCtrl_Init(&cC, &cfg);
+    FocCtrl_Init(&cD, &cfg);
+    FocCtrl_SetRecovery(&cA, FOC_REC_A_CONTINUOUS, 10.0f, 0u);
+    FocCtrl_SetRecovery(&cB, FOC_REC_B_FREEZE, 10.0f, 0u);
+    FocCtrl_SetRecovery(&cC, FOC_REC_C_REF_RAMP, 2.0f, 0u);
+    FocCtrl_SetRecovery(&cD, FOC_REC_D_BUMPLESS, 10.0f, 0u);
+
+    /* 先在正常模式跑若干拍让积分器带上非零状态 */
+    set_abc_from_ab(&in, 0.3f, 1.0f);
+    in.bridge_mode = FOC_BRIDGE_NORMAL;
+    for (k = 0; k < 20; k++)
+    {
+        FocCtrl_Run(&cA, &cfg, &in, &oA);
+        FocCtrl_Run(&cB, &cfg, &in, &oB);
+        FocCtrl_Run(&cC, &cfg, &in, &oC);
+        FocCtrl_Run(&cD, &cfg, &in, &oD);
+    }
+
+    /* 进入 Hi-Z 中断（模拟 ADC 采样读到半波削零/窗口失真后的错误反馈） */
+    in.bridge_mode = FOC_BRIDGE_HIZ;
+    set_abc_from_ab(&in, 0.05f, 0.2f);
+    integ_q_before = cB.pi_q.integ;
+    for (k = 0; k < 40; k++)
+    {
+        FocCtrl_Run(&cA, &cfg, &in, &oA);
+        FocCtrl_Run(&cB, &cfg, &in, &oB);
+        FocCtrl_Run(&cC, &cfg, &in, &oC);
+        FocCtrl_Run(&cD, &cfg, &in, &oD);
+    }
+    check(nearf(cB.pi_q.integ, integ_q_before, 1e-6f) &&
+          nearf(cD.pi_q.integ, integ_q_before, 1e-6f) &&
+          nearf(cC.pi_q.integ, integ_q_before, 1e-6f),
+          "Strategies B/C/D freeze integrator during bridge interruption");
+    check(fabsf(cA.pi_q.integ - integ_q_before) > 0.05f,
+          "Strategy A keeps integrating distorted feedback (baseline windup)");
+    check(oB.obs_bound_a > 0.0f && oB.bridge_mode == FOC_BRIDGE_HIZ,
+          "Observer error bound grows during interruption and bridge mode reported");
+
+    /* 策略 C 恢复沿：q 给定从恢复时刻反馈值起步斜坡，不直接跳回目标值 */
+    {
+        float iq_fb_at_rec = oC.iq_a; /* 恢复前 ADC 反馈 */
+        in.bridge_mode = FOC_BRIDGE_NORMAL;
+        set_abc_from_ab(&in, 0.05f, 0.2f);
+        FocCtrl_Run(&cC, &cfg, &in, &oC);
+        check(oC.iq_ref_a > 0.2f && oC.iq_ref_a < 4.0f &&
+              fabsf(oC.iq_ref_a - 0.2f) < 0.05f && iq_fb_at_rec > 0.19f,
+              "Strategy C ramps iq_ref from recovery-point feedback toward target");
+    }
+}
+
+static void test_bumpless_d_recovery_continuity(void)
+{
+    /* 对比四种策略在同一 2 ms 中断、恢复反馈下跌场景下的恢复首拍电压跳变量 */
+    CtlParams_t cfg;
+    const FocRecStrategy_t strats[4] = {
+        FOC_REC_A_CONTINUOUS, FOC_REC_B_FREEZE, FOC_REC_C_REF_RAMP, FOC_REC_D_BUMPLESS
+    };
+    float jumps[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float integ_drifts[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    int sidx;
+
+    Cfg_LoadDefaults(&cfg);
+    for (sidx = 0; sidx < 4; sidx++)
+    {
+        FocCtrl_t ctrl;
+        FocInput_t in;
+        FocOutput_t out;
+        float ial = 0.0f, ibe = 0.0f;
+        float decay = expf(-cfg.rs_ohm * CTRL_TS_S / cfg.lq_h);
+        float vd_pre = 0.0f, vq_pre = 0.0f, integ_pre = 0.0f;
+        int k;
+
+        FocCtrl_Init(&ctrl, &cfg);
+        FocCtrl_SetRecovery(&ctrl, strats[sidx], 5.0f, 0u);
+        memset(&in, 0, sizeof(in));
+        in.theta_mech_rad = 0.0f;
+        in.vbus_v = 24.0f;
+        in.id_ref_a = 0.0f;
+        in.iq_ref_a = 2.0f;
+        in.enable = 1u;
+        in.bridge_mode = FOC_BRIDGE_NORMAL;
+
+        /* 1) 正常 RL 闭环跑到准稳态（theta 固定为 0） */
+        for (k = 0; k < 4000; k++)
+        {
+            set_abc_from_ab(&in, ial, ibe);
+            FocCtrl_Run(&ctrl, &cfg, &in, &out);
+            {
+                float va = out.duty[0] * in.vbus_v;
+                float vb = out.duty[1] * in.vbus_v;
+                float vc = out.duty[2] * in.vbus_v;
+                float mean = (va + vb + vc) / 3.0f;
+                float valpha = va - mean;
+                float vbeta = ((vb - mean) - (vc - mean)) * 0.5773502691896258f;
+                ial = ial * decay + (valpha / cfg.rs_ohm) * (1.0f - decay);
+                ibe = ibe * decay + (vbeta / cfg.rs_ohm) * (1.0f - decay);
+            }
+        }
+        vd_pre = ctrl.vd_hold_v;
+        vq_pre = ctrl.vq_hold_v;
+        integ_pre = ctrl.pi_q.integ;
+
+        /* 2) 2 ms 中断：真实电流按时间常数衰减 + COAST 负半周削零映射到 ADC */
+        in.bridge_mode = FOC_BRIDGE_HIZ;
+        for (k = 0; k < 40; k++)
+        {
+            ial = ial * decay;
+            ibe = ibe * decay;
+            /* 简化的三相削零效果：iq 相关 β 分量打折反馈给 ADC */
+            set_abc_from_ab(&in, ial, ibe * 0.3f);
+            FocCtrl_Run(&ctrl, &cfg, &in, &out);
+        }
+
+        integ_drifts[sidx] = fabsf(ctrl.pi_q.integ - integ_pre);
+
+        /* 3) 恢复首拍：量测电压指令跳变量与中断期间积分器偏移 */
+        in.bridge_mode = FOC_BRIDGE_NORMAL;
+        FocCtrl_Run(&ctrl, &cfg, &in, &out);
+        {
+            float dv_d = out.vd_v - vd_pre;
+            float dv_q = out.vq_v - vq_pre;
+            jumps[sidx] = sqrtf(dv_d * dv_d + dv_q * dv_q);
+        }
+
+    }
+
+    check(jumps[3] < 0.01f && jumps[3] < jumps[0] && jumps[3] < jumps[1],
+          "Strategy D recovery voltage jump < 0.01 V and smaller than A/B");
+    check(jumps[1] > 0.2f && jumps[0] > 0.2f,
+          "Baseline A and plain freeze B show non-trivial recovery voltage jump");
+    check(integ_drifts[0] > integ_drifts[3] && integ_drifts[3] < 0.05f,
+          "Strategy D has zero integrator drift during interruption (unlike A windup)");
+}
+
+static void test_observer_bound_and_ls_damping(void)
+{
+    CtlParams_t cfg;
+    FocCtrl_t ctrl;
+    FocInput_t in;
+    FocOutput_t out;
+    float b;
+    float m0, m1;
+    int k;
+
+    b = FocCtrl_ObserverErrorBound(2.0f, 0.0f, 0.25f, 0.0002f, 0.0008f);
+    check(nearf(b, 2.0f * expf(-1.0f), 1e-4f),
+          "Observer bound decays as |e0|*exp(-R*t/L) for D=0");
+    b = FocCtrl_ObserverErrorBound(0.0f, 1.0f, 0.25f, 0.0002f, 100.0f);
+    check(nearf(b, 4.0f, 1e-3f),
+          "Observer bound asymptote equals D/R for t -> inf");
+
+    /* 三低边导通态：v_x = -R_leg*i_x 正阻尼，观测电流收敛而不发散 */
+    Cfg_LoadDefaults(&cfg);
+    FocCtrl_Init(&ctrl, &cfg);
+    memset(&in, 0, sizeof(in));
+    in.theta_mech_rad = 0.0f;
+    in.vbus_v = 24.0f;
+    in.iq_ref_a = 2.0f;
+    in.enable = 1u;
+    set_abc_from_ab(&in, 1.5f, 2.0f);
+    FocCtrl_Run(&ctrl, &cfg, &in, &out);   /* 正常态锚定初值 */
+    m0 = sqrtf(ctrl.obs_id * ctrl.obs_id + ctrl.obs_iq * ctrl.obs_iq);
+
+    in.bridge_mode = FOC_BRIDGE_LS_ON;
+    in.omega_e_rad_s = 0.0f;               /* 零转速下纯电阻电感衰减 */
+    for (k = 0; k < 400; k++)              /* 20 ms */
+    {
+        FocCtrl_Run(&ctrl, &cfg, &in, &out);
+    }
+    m1 = sqrtf(ctrl.obs_id * ctrl.obs_id + ctrl.obs_iq * ctrl.obs_iq);
+    check(m1 == m1 && m1 < m0 && m1 < 0.5f,
+          "Topology observer in LS_ON state has positive damping and decays");
+}
+
 int main(void)
 {
     test_clarke_park();
@@ -457,6 +699,10 @@ int main(void)
     test_foc_closed_loop();
     test_foc_hot_update();
     test_snapshot();
+    test_pi_bumpless_and_circle_backcalc();
+    test_p1_strategies_and_observer();
+    test_bumpless_d_recovery_continuity();
+    test_observer_bound_and_ls_damping();
 
     printf("\n%d checks, %d failed\n", g_check, g_fail);
     return (g_fail == 0) ? 0 : 1;

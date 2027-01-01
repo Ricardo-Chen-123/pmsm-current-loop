@@ -1,0 +1,61 @@
+{
+  "all_passed": true,
+  "model_parameters": {
+    "V_dc_V": 24.0,
+    "Rs_Ohm": 0.25,
+    "Ls_H": 0.0002,
+    "psi_f_Wb": 0.015,
+    "pole_pairs": 4.0,
+    "rpm": 500.0,
+    "omega_e_rad_s": 209.4395,
+    "f_ctrl_Hz": 10000.0,
+    "Ts_us": 100.0,
+    "kp": 1.00531,
+    "ki": 1256.637,
+    "v_limit_V": 13.1636,
+    "vf_V": 0.8,
+    "r_leg_Ohm": 0.012
+  },
+  "halfwave_mean_half_analytic_checks": [
+    {
+      "id": 0.0,
+      "iq": 2.0,
+      "mean_id_hat": 0.0,
+      "mean_iq_hat": 1.0,
+      "expected_id": 0.0,
+      "expected_iq": 1.0,
+      "ok": true
+    },
+    {
+      "id": 0.4,
+      "iq": 1.5,
+      "mean_id_hat": 0.2,
+      "mean_iq_hat": 0.75,
+      "expected_id": 0.2,
+      "expected_iq": 0.75,
+      "ok": true
+    },
+    {
+      "id": 1.0,
+      "iq": 0.0,
+      "mean_id_hat": 0.5,
+      "mean_iq_hat": -0.0,
+      "expected_id": 0.5,
+      "expected_iq": 0.0,
+      "ok": true
+    }
+  ],
+  "pre_interruption_max_iq_err_A": 0.0,
+  "kcl_max_abs_sum_ia_ib_ic_A": 0.0,
+  "observer_4ms_HIZ_comparison": {
+    "rms_err_obs_A": 0.562,
+    "rms_err_adc_A": 0.2337,
+    "obs_within_simplified_bound_frac": 0.975,
+    "n_off_samples": 40
+  },
+  "honest_notes": [
+    "本模型为平均电压+分段续流参考模型，正常态未模拟载波级窄脉冲采样丢失；结果用于机理性预筛，正式论文数据须在 G4 功率台架上重采。",
+    "策略 C 的斜坡速率预研假设为 100 A/s（爬升时间约 20 ms 量级），恢复观察窗为 50 ms；其表现对斜坡速率敏感，正式实验应做斜坡速率敏感性说明。",
+    "转速在中断短窗口内按恒定 omega_e 近似，未耦合机械惯量 J；观测器误差上界的覆盖率取决于集总误差界 D 的选取。"
+  ]
+}

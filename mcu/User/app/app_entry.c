@@ -18,7 +18,7 @@
 /*
  * 启动顺序与旧版 user/app/main.c 完全一致（HAL_Init / SystemClock_Config / MX_*_Init
  * 已由 CubeMX main() 先执行完）。注意此处 PWM 初始化后仍保持 MOE=0 关断状态。
- * 若需要 C620 CAN 回传，在合适的初始化位置调用一次 CAN_INIT()（会启动 CAN 接收中断）。
+ * P1 不再使用 C620 CAN 黑盒基线，User 层 CAN 驱动已移除；底层串口用于策略配置与遥测。
  */
 void App_Boot(void)
 {

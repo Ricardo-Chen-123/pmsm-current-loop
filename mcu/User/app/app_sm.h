@@ -8,8 +8,8 @@
  *   INIT -> IDLE -> CALIB -> ALIGN -> OPEN_LOOP -> CLOSED_LOOP
  *                        任何运行状态检测到故障 -> FAULT（锁存，需复位回 IDLE）
  *
- * P0/P1 阶段：INIT->IDLE 为真实流程，其余迁移由占位算法/计时器驱动，
- * 实际硬件流程将在 P2/P3 接入 TIM1 中断与采样后替换对应 TODO。
+ * P1 现行版本已删除在线参数地图标定（CALIB 状态编号保留作 ADC 零偏自检窗口）；
+ * ALIGN/OPEN_LOOP 计时迁移仍为占位，接入 G4 TIM1 中断与注入组 ADC 后替换。
  */
 typedef enum
 {

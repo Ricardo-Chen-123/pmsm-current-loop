@@ -1,207 +1,201 @@
-# PMSM Current Loop · 电流测量有效性与 FOC 无扰恢复
+# PMSM Current Loop · PWM 中断期间的电流测量有效性与 FOC 无扰恢复
 
-**Current Measurement Validity and Bumpless FOC Recovery Following PWM Interruption in a Three-Shunt PMSM Drive.**
-三相 PMSM 驱动系统 PWM 中断期间的电流测量有效性与 FOC 无扰恢复研究（本科毕业设计方向，2027-01-01 起）。
+**中文题目**：《三相 PMSM 驱动系统 PWM 中断期间的电流测量有效性与 FOC 无扰恢复研究》
+**英文题目**：*Current Measurement Validity and Bumpless FOC Recovery Following PWM Interruption in a Three-Shunt PMSM Drive*
 
-> **方向更新说明（2027-01-01，当前有效口径）**
-> 本仓库早期（2026-12-23 至 12-27）围绕「STM32F427 + Gowin GW2A-18 异构平台上的自标定、自适应与自验证电流环」展开。经文献与实验风险复核，毕设主方向正式调整为：**PWM 中断（TIM1 `BKIN` / 驱动器 `COAST`）与栅极保护介入期间的三低边电流测量有效性，以及电流环无扰恢复**。
-> - **目标实验平台**：主控转向 **Nucleo-G474RE**（TIM1 互补 PWM、`BKIN`/`AOE`/`OIS`、定时器触发注入组 ADC），功率级转向 **TI DRV8323S/RS SPI 版三低边分流驱动板**（排除固定重试的 H 硬件版）。
-> - **已停止的早期计划**：FPGA PL 电流环（GW2A-18）、AD7606 外置采样、在线参数地图 R(T)/L(I)/ψ 与自适应增益主线不再作为毕设内容；`fpga/`、`hardware/` 中原规划仅作历史记录保留（尚未写 RTL / 画板），F427 工程保留在仓库与 git 历史中作底层实践记录。
-> - **继续复用的代码资产**：`mcu/User/control/`（FOC 数学层与 PI 骨架）、`mcu/User/service/`（串口命令 / JustFloat 遥测 / 快照缓冲）、`mcu/tests/`（PC 端 `zig cc` 单测框架）与 `host/`（PySide6 波形上位机 v0.4.4）。代码迁移将在 G4 平台到位后按最小改动进行。
-> - **当前阶段重点**：先用分段开关状态 Simulink 模型（含反电势、体二极管压降与低边分流半波映射）推导中断期积分器偏移与 Bumpless 积分器预置策略（对照不冻结 / 冻结 / 参考斜坡），并配合测量不确定度预算设计可重复对照实验（单组稳态连续触发 n≥10）。
-> - 下方「为什么做这个」「模块进度」「已完成的核心结果（仿真 Level 1）」保留 **2026-12 早期探索阶段的历史记录**；其中的 FPGA / AD7606 / 参数地图等待办状态不再代表当前执行计划。
+本科毕业设计（LJMU 6568，2028 秋–2029 春正式执行）代码与预研仓库。
+目标实验平台：**Nucleo-G474RE（STM32G474RE）+ TI DRV8323S/RS（SPI 版）三低边分流功率板 + 24 V 级小功率 PMSM**。
 
-> 本仓库按模块组织，一边做一边公开：每个模块一个目录，做完了就更新状态。
-> 前置工作（自写 STM32F427 麦轮底盘速度环）：[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)
+> **当前真实状态（截至 2027-01-01）**
+> - **已落盘并通过 PC 验证**：P1 恢复策略 A/B/C/D（含圆限幅预置与单次精确抗饱和回代）、拓扑感知开环电流观测器、半波削零与续流物理参考仿真、C/Python 逐拍对拍。
+> - **代码验证**：PC 单测 `test_foc_math` **55 checks, 0 failed**（`-Wall -Wextra -Werror`）+ `test_srv_cmd` **34 checks PASSED**；Keil AC5 全量重建 **0 Error(s), 0 Warning(s)**；C(float32) 与 Python(float64) **8 组配置 × 1500 拍 = 12,000 tick** 对拍最大绝对误差 **`2.342e-05`**。
+> - **尚未上板实测**：现有 `mcu/` 的 `.ioc` 仍是迁移前的 STM32F427IIH6（A 板）工程骨架，从未上板跑过闭环；G474RE 新 `.ioc`（6 路互补 PWM、`BKIN`、注入组 ADC 同步触发）尚未建立；P1 功率板与电机**尚未采购**（计划 2027 年 4 月中下旬下单寄学校）。
+> - **研究数据纪律**：`simulation/` 当前数值全部是**模型预研结果（preliminary simulation）**，不是台架实测结果；正式论文数据须在 6568 正式期于 G4 台架重采。
 
 ---
 
-## 为什么做这个
+## 1. 研究问题与三个核心命题
 
-> 注：本节记录早期（2026-12-23 版）自标定/自适应选题的动机，现行研究问题见上方「方向更新说明」。
+> **核心研究问题（RQ）**：当定时器硬件 Break（`BKIN`）或驱动器受控 `COAST` 使逆变器脱离正常 SVPWM 开关序列时，三低边电流测量在何种条件下仍然代表真实相电流、在何种条件下发生拓扑性映射失真？这种失真如何影响 PI 控制器状态，以及基于解析积分器预置的恢复策略能否在测量不确定度范围内显著降低恢复超调？
 
-把 FOC 电流环的 PI 参数手调出来不难，难的是回答三个问题：
-
-1. **上电什么都不知道时，驱动器能不能自己把参数测出来？**（ADC 偏置/增益、电角度零点、R(T)、Ld/Lq(I)、ψ）
-2. **工况变了（磁饱和 L 降 20–40%、温升 R 涨 30–50%）环路还稳不稳，能不能自己跟着调？**
-3. **它自己报出来的带宽/相位裕度，可信吗？误差有多大、什么时候会失效？**
-
-本项目的路线是把 `标定 → 参数地图 → 增益调度/自适应 → 板载自验证 → 误差预算 → 稳定边界` 做成一条可复现的量化链，在 MCU（智能层）和 FPGA（硬实时层）上拆开实现，并把失效边界如实写出来。
-
-| 层 | 硬件 | 职责 |
+| 命题 | 内容 | 所需证据 |
 |---|---|---|
-| MCU（智能层） | STM32F427 | 标定、参数辨识、参数地图、自适应增益、扫频自验证、遥测与报告 |
-| FPGA（硬实时层） | Gowin GW2A-18 | Clarke/Park、电流 PI、SVPWM、带死区 PWM、逐周期保护、延迟计数 |
-| 采样 | AD7606（8ch 16-bit 同步） | 相电流 + 母线电压 |
-| 执行器 | 带磁编码器的云台电机 + 带电流采样的三相功率级 | 被控对象 |
-| 黑盒基准 | C620 电调 + M3508 | 对照 |
+| **P1** | 中断后的功率桥拓扑改变三低边分流到相电流的映射：**六管 Hi-Z** 呈「正半波保留、负半波削零」（`i_hat_x ≈ max(i_x, 0)`）；**三低边沟道导通** 时映射本身仍成立，失效主要来自正常开关期的采样窗口与换流时序 | 分段电路模型 + 电流探头真值与 ADC 原始采样同步对照 |
+| **P2** | 中断期电流重构误差与 PI 更新策略共同决定积分器偏移方向与大小，且取决于切入中断时的电角度相位与中断时长（无量纲参数 `λ = R_s·T_off/L_s`、`γ = ω_e·T_off`） | 分段状态方程预测曲线 + 拓扑观测器误差界 + 电角度分层实测 |
+| **P3** | 含电压矢量限幅的解析积分器预置（**策略 D，Bumpless Transfer**）相对 A/B/C 能改善恢复瞬态，且改善幅度须通过**测量不确定度显著性检验**（探头真值口径与 ADC 口径同时报告） | A/B/C/D 公平对照 + n≥10 重复测量 95% CI + GUM 不确定度预算 |
+
+前置工作（自写 STM32F427 麦轮底盘速度环，独立仓库）：[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)。
+
+---
+
+## 2. 系统架构
 
 <p align="center">
-  <img src="docs/architecture.png" alt="系统架构：STM32F427 智能层 + GW2A-18 硬实时层" width="920">
+  <img src="docs/architecture.svg" alt="P1 系统架构：G474RE + DRV8323 SPI 三低边 + 策略 A/B/C/D + 拓扑观测器" width="1000">
 </p>
 
----
-
-## 模块进度（早期计划快照，状态口径以顶部方向更新说明为准）
-
-| # | 模块 | 目录 | 状态 |
-|---|---|---|---|
-| 0 | 动力学+控制建模与仿真（离散 z 域模型、稳定边界、PM、扫频自验证、误差预算、抗饱和、采样延迟） | [`simulation/`](simulation/) | ✅ Level 1 完成（电压源模型 + 12-bit 量化） |
-| 1 | 前置标定（ADC 偏置/增益、电角度零点、死区前馈） | — | ⏳ 计划中 |
-| 2 | 参数地图 R(T) / Ld,Lq(I) / ψ | — | ⏳ 计划中 |
-| 3 | MCU 电流环实现（F427IIH6，CubeMX + HAL 工程） | [`mcu/`](mcu/) | 🚧 P0+P1 完成 + P2 PWM 草案（2026-12-27 改为 **CubeMX 标准工程** `pmsm_cubemx.ioc`）：七层代码放在 `mcu/User/` 独立目录（重生成不覆盖），启动经 `App_Boot()` 接入 `main.c` USER CODE 区；七层双缓冲参数、故障锁存、seqlock 快照、状态机/调度、FOC 数学层（PC 42 项通过）、TIM1 单端 PWM（A 板 PA8/PA9/PE13，热路径寄存器直写，上电默认 MOE=0 关断），Keil 0 错 0 警告；已配 CMSIS-DAP；ADC/编码器与电流环中断待接入；架构问答见 [docs/p0_p1_architecture_qa.md](docs/p0_p1_architecture_qa.md) |
-| 4 | 自验证（d 轴正弦注入 → 整周期 DFT → Bode / PM / 等效延迟） | `simulation/`（仿真版） / `mcu/`（板载版） | 🚧 仿真版已完成并通过解析核对，板载版待做 |
-| 5 | 自测误差预算（注入幅值、窗长泄漏、量化、抖动） | `simulation/` | ✅ 仿真版 v0 |
-| 6 | 稳定边界（L/R 失配下的 k_crit、PM、Ms、GM 与多交越） | `simulation/` | ✅ 仿真版完成（四工况；单交越，Ms ≤ 1.34） |
-| 7 | FPGA PL 电流环 | [`fpga/`](fpga/) | ⏳ 计划中（GW2A-18；Tang Nano 20K 仅作学习板） |
-| 8 | 硬件平台（功率级 + AD7606 + 云台电机） | [`hardware/`](hardware/) | ⏳ 采购/搭建 |
-| 9 | 实测闭环与对比（自适应 vs 固定 PI） | — | ⏳ 计划中 |
-| 10 | 上位机（Windows 桌面 exe：实时波形 / 参数阶跃 / Bode 频域自验证） | [`host/`](host/) | 🚧 v0.4.4（单文件 exe 免安装，PySide6 纯自绘）：十字虚线读数、Simulink 免修饰键拖拽游标、分区滚轮缩放（X轴调X/Y轴调Y/图内锚点双向缩放）+ 左键二维拖动波形、示波器式 STOP 与视图回看彻底解耦（拖时间轴或拖波形回看绝不自动暂停或恢复采集；运行中回看时新数据照常采集，拉回最右恢复跟随，STOP 只能显式点「继续」/「回到最新」解除）+ VOFA+ 零点相对时间轴（紫色零刻度线可拖动调水平位置且不暂停采集，0 恒为最新数据时刻、右侧无未来数据）、≥5 分钟大容量缓存（360 万点/通道 + 块极值摘要抽稀）与精简单行工具栏 UI，阶跃页「实时跟随」一键复位 2 s 窗与自动 Y 且不暂停演示；PI 参数下发回读 + 阶跃 σ/tr/ts 自动算；JustFloat 与文本/日志混解 + Bode 面板（PM/GM/带宽），待 A 板上板联调 |
+| 角色 | 选型 | 关键约束 |
+|---|---|---|
+| 主控 MCU | **Nucleo-G474RE ×2**（一用一备，自购） | TIM1 6 路互补 PWM + `BKIN`/`AOE`/`OISx/OISxN`；ADC 注入组由定时器同步触发；排针避开 ST-LINK VCP 的 PA2/PA3 |
+| 三相栅极功率板 | **BOOSTXL-DRV8323RS 或确认丝印为 `DRV8323S`/`DRV8323RS` 的 SPI 版三低边板** | **只买 SPI 版**（排除固定自动重试的 H 硬件版）；原板低边采样电阻约 **7 mΩ**（买前核 BOM/实测）；6x PWM 模式；详细收货核查见 [`hardware/README.md`](hardware/README.md) |
+| 被控电机 | 24 V 级小功率 PMSM ×2 + 编码器角度反馈（自带编码器或 MT6701） | 排除 GM6020 / CyberGear 等内置闭环 CAN 黑盒；2804 小惯量云台电机须实时用编码器角度并控制转速下降影响 |
+| 测量基准（借，不买） | 台架示波器、**电流探头**（相电流真值）、**高压差分探头**（浮动节点）、限流直流电源、LCR | 浮动高压节点严禁普通无源探头地夹直接夹接；首次上电限流 1–2 A 起步 |
+| 已取消模块 | ~~FPGA（GW2A）电流环、AD7606、74LVC08A 外部总闸、G071RB 监督器、C620 黑盒基线、在线参数地图 R(T)/L(I)/ψ 与自标定~~ | 已从代码与仓库目录移除，不作毕设主线（FPGA 名义预算 0 h） |
 
 ---
 
-## 文档与计划
+## 3. 代码实现了什么（不是空壳）
+
+### 3.1 固件控制层 `mcu/User/control/`
+纯 C99 数学层，不 include 任何芯片头文件，可直接用 `zig cc` 在 PC 编译单测或编译成 DLL 与 Python 对拍。
+
+| 模块 | 已实现内容 |
+|---|---|
+| `pi.c/.h` | `Pi_CalcUnsat`（只算 `u_unsat = Kp·e + I` 不动积分器）→ 外部圆限幅得 `u_applied` → `Pi_ApplyUpdate` **单次精确回代**（`integ += dt·(Ki·e + Kaw·(u_applied − u_unsat))`）；`Pi_PresetForTarget`（解析预置 `I_pre = clamp(v_target − Kp·e, ±out_limit)`）；`Pi_HoldOutput`（冻结期保持输出遥测不动积分器） |
+| `foc_math.c/.h` | Clarke / Park / 反 Park / SVPWM / `Foc_LimitVoltageCircle` 圆限幅径向投影 |
+| `foc_ctrl.c/.h` | `FocBridgeMode_t`（`NORMAL`/`HIZ`/`LS_ON`）与 `FocRecStrategy_t`（`A`/`B`/`C`/`D`）；策略 C 恢复沿从实际反馈值起步按可配速率斜坡逼近 `iq*`；策略 D 恢复沿以中断前最后正常圆限幅电压 `vd_hold/vq_hold` 做圆投影后解析预置；中断期观测器按桥拓扑节点电压 `v_x` 经 **10 个 10 µs 子步**积分并给出简化误差上界 |
+| `config.c`、`motor_config.h` | 预研假设小 PMSM（`p=4`、`Rs=0.25 Ω`、`Ls=0.2 mH`、`ψf=0.015 Wb`——**假设值非实测**）与带宽法 PI 初值（默认 800 Hz 带宽、`f_ctrl=10 kHz`） |
+
+**调用约定要点**：
+- `FocInput_t.bridge_mode` 必须由底层按实际功率桥状态填入（例如 `BKIN` 后 `MOE=0` 且 `OIS` 配置决定是 `HIZ` 还是 `LS_ON`），不能只凭「发了 COAST 命令」臆测。
+- 中断期间 `out->vd_v / vq_v / duty` 是**控制器指令值 `v_PI*`**，不代表桥端实际电压 `v_bridge`；策略 D 只保证恢复沿 **`v_PI*` 连续**，不保证 `v_bridge` 连续。
+- `FocCtrl_SetRecovery(c, strategy, ramp_rate_a_per_s, obs_use_for_recovery)`：默认 `obs_use_for_recovery=0`，即观测器只作监测对照，不接管闭环反馈；置 1 时策略 D 恢复沿的 `e+` 改用观测器电流计算（用于验证电压指令连续性对 `e+` 误差的免疫性）。
+- 中断主矩阵固定 **`AOE=0`**、`OISx=OISxN=0`（Hi-Z 对照）；`AOE=1` 仅作低能量扩展对照。
+
+### 3.2 保留的固件服务层与上位机
+- `mcu/User/service/`：双缓冲参数 `srv_param`（带 `revision`）、故障锁存 `srv_fault`、seqlock 快照 `srv_snapshot`、串口命令 `srv_cmd`、JustFloat 6 通道遥测 `srv_telem`。`srv_cmd`/`srv_telem` 在 ADC 未接入时输出 NaN，**不伪造数据**。
+- `mcu/User/app/`：状态机与 1 ms 后台调度（原 `algo/` 自标定/自适应/自验证桩已删除，`CALIB` 枚举值保留兼容遥测编号，暂作 50 ms ADC 零偏自检窗口占位）。
+- [`host/`](host/)：PySide6 桌面上位机 **v0.4.4**（实时波形、十字线/游标、滚轮缩放、历史回看与采集解耦、JustFloat/FireWater 混解、阶跃指标、PI 参数下发回读）。可从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe` 离线体验演示模式；其「Bode 页」属早期频响自验证探索工具，不是 P1 主结果通道。协议见 [`host/README.md`](host/README.md)。
+
+---
+
+## 4. 预研仿真结果（模型口径，非实测）
+
+参考脚本：[`simulation/scripts/pwm_interruption_sim.py`](simulation/scripts/pwm_interruption_sim.py)（纯 Python 标准库，相域三相星形模型 + 体二极管分段续流 + 10 µs 子步积分）。模型参数与 `motor_config.h` 预研默认值一致：`V_DC=24 V`、`Rs=0.25 Ω`、`Ls=0.2 mH`、`ψf=0.015 Wb`、`p=4`、500 rpm（`ωe=209.44 rad/s`，`T_off` 内近似恒 `ωe`）、`iq*=2 A`、`f_ctrl=10 kHz`、PI 800 Hz 带宽（`Kp=1.0053`、`Ki=1256.64`）、电压圆上限 `0.95·V_DC/√3 = 13.16 V`、体二极管 `V_F=0.8 V`、`R_leg=12 mΩ`。
+
+自检全部通过（[`simulation/results/model_checks.json`](simulation/results/model_checks.json)）：半波削零整周期均值 = 1/2 解析关系验证通过；中断前稳态 `iq` 最大误差 `0.00000 A`；KCL 最大残差 `<1e-14 A`。
+
+### 4.1 主对照：HIZ（COAST / `BKIN` 且 `OISx=OISxN=0`），`T_off = 2 ms`，n=16 电角度相位分层
+
+中断期各策略反馈完全相同：ADC 重构 `iq` 平均偏差 `+0.035 A`，ADC 的 `iq` RMS 误差 **`0.2986 A`**，开环观测器 `iq` RMS 误差 **`0.6506 A`**。
+
+| 策略 | 恢复电压跳变 `dv_jump`（均值±95%CI 半宽，V） | 探头真值峰值超调 `ΔI`（A，95%CI 半宽） | 超调范围 [min, max]（A） | 整定时间 `Tset`（ms） | 中断期积分器漂移 |
+|---|---:|---:|---|---:|---:|
+| **A 不冻结** | `7.2302 V` | **`+3.7718 ± 0.0665`** | 3.56 ~ 4.06 | `3.250 ms` (16/16) | 显著非零（约 +5.10） |
+| **B 冻结积分器** | `2.1397 V` | **`+0.2834 ± 0.0211`** | 0.22 ~ 0.35 | **`1.588 ms`** (16/16) | `0.0000` |
+| **C 冻结+100 A/s 斜坡** | `0.2338 V` | `+0.0006 A` | 0.0006（几乎无波动） | `20.269 ms` (16/16) | `0.0000` |
+| **D 解析积分器预置** | **`0.0000 V`** | **`0.0000 A`（单调收敛、无超调）** | 0（本模型精度下） | `2.300 ms` (16/16) | `0.0000` |
+| **D + 观测器给 `e+`** | `0.0000 V` | `0.0000 A` | 0 | `2.313 ms` (16/16) | `0.0000` |
+
+**必须如实写进结论的取舍（不吹 D 全指标第一）**：
+1. **D 赢在恢复电压指令连续性与零超调**：`dv_jump = 0`、无正向超调、恢复时间 `2.30 ms` 明显短于 A（3.25 ms）和 C（20.27 ms）。但**纯整定时间上 B（1.588 ms）略快于 D（2.30 ms）**——B 代价是恢复沿 `2.14 V` 的 `Kp·e+` 比例突跳和 `0.283 A`（95%CI ±0.021）超调。策略 D 用解析预置同时消掉了 B 消不掉的 `Kp·e+` 突跳。
+2. **D 的电压指令连续性对 `e+` 来源误差天然免疫**：在线性区内 `u = Kp·e + (v_target − Kp·e) = v_target`，所以 `D` 与 `D_obs` 的恢复首拍电压跳变都为 `0`，整定时间几乎不变（2.300 vs 2.313 ms）；但观测器本身误差仍会影响后续动态，不可据此声称观测器可无条件接管反馈。
+3. **短中断下低边 ADC 读数的 q 向 RMS 误差反而小于开环观测器**（2 ms 时 0.299 A vs 0.651 A；4 ms 时 0.234 A vs 0.562 A）。原因是中断期 ADC 在正半周仍测到真实电流，而开环观测器受反电势/参数/换流近似误差累积影响。这正是**观测器默认只监测、不默认接管闭环反馈**的直接证据。4 ms 观测器轨迹中 `97.5%` 样本落在所选简化参数集 `D` 给出的误差上界内（样本 40 点，覆盖率取决于 `D` 的选取，不是无条件保证）。
+4. **正常态窄脉冲采样丢失不在本平均模型内**：模型在正常 SVPWM 期假设采样窗口有效，因此上表差异纯粹来自**中断拓扑**（Hi-Z 半波削零与续流物理），不是载波级窗口问题。
+
+### 4.2 三低边沟道导通（LS_ON，`OISx=0, OISxN=1`）对照：测量没坏，电流被短路制动推高
+
+`T_off = 2 ms`、500 rpm 下 LS_ON 的结果与 HIZ 截然不同：
+- **分流测量本身仍有效**：三低边沟道导通时电流流经采样电阻，`iq` 的 ADC 偏差与 RMS 误差在模型中均为 `0`（验证了 P1 命题：映射不失效 ≠ 无后果）。
+- **但物理上是主动短路（ASC）制动**：反电势驱动短路电流，中断结束边界 q 电流均值已达 **`10.80 A`**（初始给定仅 2 A）。因此四策略的「相对原给定 2 A 超调」都高达约 `8.94 A`——这是**中断拓扑产生的制动电流，不是恢复策略的超调**。扣除边界电流后（`dI_over_above_boundary_mean`），恢复后额外超调仅约 `0.136 A`（A/B 相同），`D` 的 `dv_jump` 仍为 `0`（B 为 `9.55 V`）。
+- 策略 C 在 LS_ON 大边界电流下以 100 A/s 固定斜坡爬升，在 50 ms 观察窗内 **0/16 达到整定带**（CSV 中 `t_set_mean_ms = nan`），再次说明 C 对斜坡速率选择高度敏感。
+- **安全红线**：ASC 实验只允许低速、低母线电压、限流电源、短窗口，首次从静止/极低速开始，禁止高速大反电势下直接三低边短接。
+
+### 4.3 中断时长扫描（`T_off` sweep，HIZ）与无量纲参数
+
+| `T_off` | `λ = Rs·T_off/Ls` | `γ = ωe·T_off` (rad) | A 超调（A，均值） | A 积分器漂移 | B 超调（A） | D 超调（A） | D `Tset`（ms） |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.2 ms | 0.25 | 0.042 | 0.5334 | 0.385 | 0.2926 | 0.0000 | 2.325 |
+| 1 ms | 1.25 | 0.209 | 1.9658 | 2.509 | 0.2774 | 0.0000 | 2.281 |
+| 2 ms | 2.50 | 0.419 | 3.7718 | 5.097 | 0.2834 | 0.0000 | 2.300 |
+| 4 ms | 5.00 | 0.838 | 6.4050 | 9.041 | 0.3006 | 0.0000 | 2.344 |
+
+A 的超调随 `T_off`（即 `λ`）单调增长，与中断期积分器单向充电一致；B 与 D 的超调基本与时长解耦，但 B 残留固定比例电压跳变，D 保持电压连续。
+
+### 4.4 结果图（由脚本直接生成 SVG）
+
+| 图 | 内容 |
+|---|---|
+| [`simulation/figs/main_overshoot_vs_inj_angle.svg`](simulation/figs/main_overshoot_vs_inj_angle.svg) | HIZ 下不同电角度切入相位的恢复超调（A 约 3.56–4.06 A 呈相位波动，B 约 0.22–0.35 A，C/D 贴近 0；LS_ON 因 ASC 边界偏移约 +8.94 A 压扁纵轴且不随相位变化，未混入此图） |
+| [`simulation/figs/duration_sweep_overshoot.svg`](simulation/figs/duration_sweep_overshoot.svg) | HIZ `T_off` 扫描超调曲线（A/B/D 均值，带 95% CI 误差棒） |
+| [`simulation/figs/observer_vs_adc_4ms_B.svg`](simulation/figs/observer_vs_adc_4ms_B.svg) | 4 ms HIZ 下（策略 B）观测器 `iq`、ADC 重构 `iq` 与探头真值轨迹对照，横轴以中断开始时刻为零点（0–4 ms 为中断窗，红虚线标起止） |
+
+完整模型边界、CSV 字段定义与复现方法见 [`simulation/README.md`](simulation/README.md)。
+
+---
+
+## 5. 复现命令
+
+### 5.1 参考仿真与 C/Python 逐拍对拍（无需 MATLAB）
+默认 `python` 即可跑仿真（**只用标准库**，无需 numpy/matplotlib）；对拍脚本需要本机有 `zig` 编译器（脚本会自动在常见路径查找，找不到则跳过并明确提示）。
+
+```bash
+# 相域分段模型主矩阵 + T_off 扫描 + 观测器对照 + 自检 → 重写 simulation/results 与 figs
+python simulation/scripts/pwm_interruption_sim.py
+python simulation/scripts/pwm_interruption_sim.py --f-ctrl 20000   # 改控制频率做敏感性
+
+# 把真实 C 代码（config/foc_math/pi/foc_ctrl）编译成临时 DLL，与 Python 模型逐拍对拍 12,000 tick
+python simulation/scripts/crosscheck_c_model.py
+
+# 重新生成 docs/architecture.svg
+python docs/make_arch.py
+```
+
+### 5.2 PC 单元测试（在 `mcu/` 目录执行）
+```bash
+mkdir -p tests/out
+zig cc -std=c99 -Wall -Wextra -Werror -O2 -IUser/config -IUser/control -IUser/service \
+  tests/test_foc_math.c User/config/config.c User/control/foc_math.c User/control/pi.c \
+  User/control/foc_ctrl.c User/service/srv_param.c User/service/srv_snapshot.c \
+  -lm -o tests/out/test_foc_math.exe
+tests/out/test_foc_math.exe        # 期望：55 checks, 0 failed
+
+zig cc -std=c99 -Wall -Wextra -Werror -IUser/config -IUser/app -IUser/service \
+  tests/test_srv_cmd.c User/service/srv_cmd.c User/service/srv_param.c User/config/config.c \
+  -o tests/out/test_srv_cmd.exe
+tests/out/test_srv_cmd.exe         # 期望：ALL 34 checks PASSED
+```
+Windows 本机 zig 不在默认 PATH 时，可用 `C:\zig\zig-x86_64-windows-0.16.0\zig.exe` 替代 `zig`。Keil 工程在 `mcu/MDK-ARM/pmsm_cubemx.uvprojx`（AC5），详见 [`mcu/README.md`](mcu/README.md)。
+
+---
+
+## 6. 理论模块、实验设计与校历路线
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/roadmap.md`](docs/roadmap.md) | 按真实校历的阶段计划（期末前 / 寒假 FPGA / 开学后闭环 / 五一后联调）、决策点与顺延原则 |
-| [`docs/current_loop_theory_map.md`](docs/current_loop_theory_map.md) | 电流环“五张考卷”：建模 / 分析 / 设计 / 辨识 / 实现，每张的验收标准与仓库落点；含机械对象辨识延伸 |
-| [`docs/p0_p1_architecture_qa.md`](docs/p0_p1_architecture_qa.md) | 七层架构四道练习题参考答案 |
-| [`docs/c620_baseline_test.md`](docs/c620_baseline_test.md) | C620 + M3508 黑盒基线测试方案 |
+| [`docs/theory_and_experiments.md`](docs/theory_and_experiments.md) | 三个理论硬模块（Bumpless 预置与限幅、拓扑观测器与误差上界、GUM 不确定度与显著性检验）、精确极性/状态方程、三类误差区分、阶段 I/II 实验矩阵与 45 h 台架机时预算、预注册剔除规则、已核实文献与手册 |
+| [`docs/roadmap.md`](docs/roadmap.md) | 按真实校历与实习约束的 P1 路线（期末冲刺 → 泉州寒假 Track 1/2 → 4 月中下旬采购 → 5/8–6/10 Gate 1 → 9/20 Gate 2 → Sem7 前 Gate 3 → 正式 6568 400 h 分配） |
+| [`hardware/README.md`](hardware/README.md) | P1 采购 BOM、DRV8323 SPI 版 5 项收货核查、`R_sh`/`CSA_GAIN`/`SEN_OCP` 量级核算、探头与 ASC 安全红线 |
+| [`simulation/README.md`](simulation/README.md) | 参考模型方程、分段续流与数值细节、输出 CSV/JSON/SVG 说明与模型局限 |
+| [`mcu/README.md`](mcu/README.md)、[`mcu/User/README.md`](mcu/User/README.md) | 当前 F427 迁移前工程骨架的引脚/编译/单测说明，六层代码职责，G4 迁移改造清单与 CubeMX 重生成铁律 |
 
-> 延伸阅读（公众号「电机控制算法笔记」）：[M06 频域分析合集](https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzYyMzg3OTE4NA==&action=getalbum&album_id=4816058934312779784)（Bode / 裕度 / 四通道）、[M08 系统辨识合集](https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzYyMzg3OTE4NA==&action=getalbum&album_id=4826184397710376966)（激励设计 / H1+相干 / 机械对象，做速度环时再用；见 roadmap C5）。
-
----
-
-## 已完成的核心结果（仿真 Level 1）
-
-被控对象近似 `1/(0.001s+2)`（R=2 Ω, L=1 mH），Ts=100 µs，离散 PI + 1 拍延迟 + ZOH，精确特征值求根。
-
-**1. 稳定边界 `k_crit`（Kp、Ki 同乘系数 k）**
-
-| 工况 | k_crit（精确） | 相对基线 | 实测（Simulink 复验） |
-|---|---|---|---|
-| 基线 | 5.78304 | — | 5.783 |
-| L −25% | 4.53342 | −21.6% | 4.5337 |
-| L +25% | 7.02914 | +21.6% | 7.03 |
-| R +40% | 6.09635 | +5.4% | 6.097 |
-
-→ **L 的失配敏感度约为 R 的 6.4 倍**；而且 `PM(k=1)` 高 ≠ 离边界远（L−25% 的 PM 比基线还高，却最早失稳）。
-
-**2. 相位裕度与自验证**
-
-- 基线 PM = 71.63° @ 287.8 Hz；L−25% 77.69° @ 324.7 Hz；L+25% 66.80° @ 261.1 Hz；R+40% 83.51° @ 227.4 Hz
-- d 轴正弦注入 → 整周期 DFT 得闭环 T → `L = T/(1−T)` → 反推 PM：**71.55°**（解析 71.63°）
-- −3 dB 带宽 433.5 Hz（解析 433.40 Hz）；高频相频斜率读出等效延迟 **1.80 Ts**（交越相位法）
-- **环路裕度（Ms / GM / 交越数）**：四工况均单交越；基线 Ms=1.273、GM=15.24 dB@1647.8 Hz；L−25% 的 PM 虽最高（77.69°），但 Ms=1.340 最差、GM=13.13 dB 最小、k_crit 最低 → **PM 高 ≠ 离边界远**；L+25% 有轻微闭环峰 Mt=1.006；全部工况 Ms ≤ 1.34（< 1.7 常用门槛）
-
-**3. 采样/反馈延迟（反馈支路 δ·Ts）**
-
-- 闭环 `T = G / (1 + G·e^{−jωδTs})`：**延迟在反馈支路时幅度随 δ 增大、相位滞后反而减小**（+5.24°/Ts），但真实 PM 仍按 −10.36°/Ts 下降（71.63→69.04→66.45→63.86→61.27）
-- 重要结论：直接 `L = T/(1−T)` 会把 1 Ts 延迟的 PM 损失 **低估一半**（66.7° vs 69.2°），必须先去旋转 `T′ = T·e^{−jωδTs}`；板载自验证要带延迟补偿
-
-**4. 自测误差预算（12-bit ADC ±12 A / PWM ±12 V）**
-
-- 注入幅值 A ≥ 0.05 A 时带宽/相位误差 ≤ 0.6%；A 接近 1–2 LSB 时出现量化极限环与假穿越；误差主导项 ADC 0.33% vs PWM 0.09%
-- 非整周期 1.25 窗矩形窗泄漏 +0.53 dB/−14.5°，Hann 压到 0.1 dB；1 µs 抖动 @433 Hz = 0.16°
-
-**5. 限幅与抗饱和（±6 V，1→6→1 A）**
-
-- 无抗饱和：积分器累积 ≈565 V，恢复 ≈75 ms，下冲 0.5 A
-- 输出钳位：恢复 ≈3 ms；back-calculation Kb=1 几乎无效，Kb=1000 才有效
-
-详见 [`simulation/notes/Level1_实验记录_2026-12-23.md`](simulation/notes/Level1_实验记录_2026-12-23.md)。
+**三个不可延期的硬门槛（Go / No-Go）**：
+- **Gate 1（2027-06-10）**：G4 6 路互补 PWM/死区示波器确认、ADC 同步触发、零偏与极性校准、`id=0` 电流环稳定 10 分钟、`nFAULT→BKIN` 硬件关断与 SPI `COAST` 可重复 Hi-Z。未过则砍光 FPGA/复杂 CBC-retry 主线，退回保底包。
+- **Gate 2（2027-09-20，暑期无课期最后一天）**：真机 FOC 可重复、ADC vs 电流探头误差量级明确、`BKIN` 关断与恢复 ≥10 次一致、CBC=0/1 行为确认或证伪、A/B/C/D 四策略低压可运行。
+- **Gate 3（Sem7 前，2028 秋）**：实验流程脚本化与不确定度预算表齐备后**冻结研究范围**，sem7–8 不加新硬件、不加新自变量维度，只做正式重采、统计与论文。
 
 ---
 
-## 仓库结构
+## 7. 边界与「明确不声称的事」
 
-```
-simulation/            Simulink 模型 + 纯 Python 复算脚本 + 结果 + 图 + 实验记录
-  models/              current_loop_L1 / _mis / _aw / _sync (.slx)
-  scripts/             verify_L1_discrete.py（精确特征值/边界）、pm_vs_k.py、loop_margins.py（Ms/GM/多交越）、sweep_dft.py（扫频+DFT+误差预算）
-  results/             pm_vs_k.csv、sweep_dft.csv、loop_margins.csv
-  figs/                Bode、PM vs k、各项扫频/失配/延迟截图
-  notes/               Level1_实验记录_2026-12-23.md
-mcu/                   STM32F427IIH6 CubeMX+HAL 工程（.ioc + Keil AC5 七层工程，0 Error 0 Warning；P0+P1+P2 草案，含 tests/ PC 单测）
-host/                  桌面上位机（PySide6 单文件 exe，pyserial 直连串口，源码 + 构建脚本）
-fpga/                  GW2A-18 工程（计划中）
-hardware/              功率级 / AD7606 / 电机 / 测量（计划中）
-docs/                  架构图、实测波形、C620 对照方案、P0/P1 架构问答、理论地图（五张考卷）、路线图
-```
-
-## 复现（仿真线）
-
-```bash
-python simulation/scripts/verify_L1_discrete.py     # k_crit 精确值 + 四工况
-python simulation/scripts/pm_vs_k.py                # PM vs k 曲线 → results/pm_vs_k.csv + figs/
-python simulation/scripts/loop_margins.py           # Ms / GM / Mt / 多交越 → results/loop_margins.csv
-python simulation/scripts/sweep_dft.py              # d 轴扫频 + 整周期 DFT + 误差预算
-```
-
-仅依赖标准库（matplotlib 可选，SVG 图由脚本直接输出）。
-
-上位机（Windows）：从 [Releases](https://github.com/Ricardo-Chen-123/pmsm-current-loop/releases/latest) 下载 `PMSM_Host.exe` 双击运行 → 点「演示模式」可离线看 10 kHz 电流环模型（十字线、拖拽游标、滚轮缩放、历史时间轴、阶跃指标与 Bode 扫频全可体验）；接线后选 COM 口点「连接串口」。协议、接线与源码见 [`host/README.md`](host/README.md)。
-
-Simulink 模型用 R2019b 以上打开即可（ode4，FixedStep 1e-5，Sine Wave Frequency 单位为 rad/s）。
-
-## 实测动机（来自底盘速度环的对照数据）
-
-**试验平台：C620 电调 + M3508 减速电机（与底盘四轮同款；C620 内部自带 FOC 电流环，本组实验均为其上层 1 kHz 速度环，非自研电流环）。**
-
-> C620 + M3508 作为对照组的完整测试项（静态标定、阶跃、扫频带宽、饱和恢复、纹波/THD、温漂、可选负载扰动与零速建流）、记录字段与对照指标表见 [`docs/c620_baseline_test.md`](docs/c620_baseline_test.md)。以下 Ki 四档只属**黑盒基线现象**，不纳入电流环对照。
-
-固定 Kp=2.25、纯 PI、1 kHz 速度环（C620 内部电流环）下，只升 Ki 的实测波形（VOFA+，通道 `cur[0]`，即 PID 输出经限幅后的指令，非 C620 回传实际电流）：
-
-| i | 波形特征 | 试验现象（机体 / 电机） |
-|---|---|---|
-| 0.03 | 连续运行 21 s 稳定，无发散趋势；稳态电流纹波约 10 Hz、幅值 ±0.11–0.14 A | 运行平稳，机体无明显异常振动与噪声 |
-| 0.05 | 阶跃指令下超调约为 i=0.03 时的 2 倍（约 ±1000 计数）；指令撤除后出现持续约 80–100 ms 的衰减振荡 | 阶跃瞬间机体出现短暂冲击；指令撤除后可感知约 0.1 s 的短时抖动 |
-| 0.07 | 呈欠阻尼特性，扰动后以 10–15 Hz 缓慢衰减，调节时间延长 | 机体出现低频晃动，伴随较低频噪声，随后自行衰减 |
-| 0.1 | 满幅阶跃指令下进入等幅极限环，频率约 28 Hz，持续约 1.3 s（约 37 个周期）；控制器输出在 ±4000 计数限幅间饱和切换；指令归零后振荡立即消失 | 机体出现持续、可明显感知的高频振动与周期性噪声，轮系往复抖动；指令归零后振动与噪声同时消失 |
-
-### 各档实测波形
-
-<p align="center">
-  <img src="docs/chassis_ki0.03.png" alt="Ki=0.03 长时间运行波形" width="760">
-</p>
-
-> **i=0.03** 长时间运行（横轴 2.487 s/div，总跨度约 33 s，稳态段约 21 s）：稳态均值 +130 计数、纹波峰峰 170–230 计数（约 ±0.11–0.14 A）、主频 9–11 Hz；21 s 内无趋势性增长或衰减。
-
-<p align="center">
-  <img src="docs/chassis_ki0.05.png" alt="Ki=0.05 满量程往返波形" width="360">
-</p>
-
-> **i=0.05** 满量程往返（下推→松手→上推→松手；截自 0.03/0.05 同屏对比右半段，横轴 5.43 s/div）：阶跃尖峰约 ±1000 计数（下推 −1006、松手 +955、上推 +955、松手 −709），约 80–100 ms 衰减；稳态纹波与 i=0.03 同量级。
-
-<p align="center">
-  <img src="docs/chassis_ki0.03_vs_0.05.png" alt="i=0.03 与 i=0.05 同屏对比" width="760">
-</p>
-
-> 同屏对比（横轴 5.43 s/div）：左为 i=0.03 长跑（均值 +142、带宽 160 计数），右为 i=0.05 满量程往返（尖峰 ±1000，过冲约为 0.03 的 2 倍）。
-
-<p align="center">
-  <img src="docs/chassis_ki0.07.png" alt="Ki=0.07 欠阻尼衰减波形" width="760">
-</p>
-
-> **i=0.07** 满量程阶跃（横轴 851 ms/div）：多段阶跃后呈欠阻尼振荡，首峰约 ±1100–1900 计数，频率 10–15 Hz，数秒缓慢衰减，全程未触限幅。
-
-<p align="center">
-  <img src="docs/chassis_ki0.1.png" alt="Ki=0.1 极限环波形" width="760">
-</p>
-
-> **i=0.1** 满杆指令（横轴 251 ms/div）：等幅极限环约 28 Hz、约 37 个周期 / 1.3 s，输出峰峰 ≈8000 计数（±4000 计数限幅间饱和切换）；松杆指令归零后振荡立即消失（末尾平直段）。此前一张“手动刹停”截图已作废，不再作为 0.1 的结论依据；振荡是被限幅钳住的极限环，不是发散。
-> 松杆后回 0 干脆，来自输入侧 `DBUS_Norm()`：中位 1024±30 死区直接输出 0，raw 超出 100–1947 也返回 0；离开死区后按 `(raw−1024)/660` 归一化到 ±1，再 ×1.5 作为速度指令。推杆是满幅阶跃，松杆即 0。
-
-> 说明：① 试验平台均为 C620 + M3508，全部曲线为 `cur[0]`（PID 输出限幅后的指令值），非 C620 回传的实际电流；② 各档激励方式（长跑 / 满量程往返 / 多段阶跃 / 满杆）与横轴缩放不同，只作“i 增大 → 阻尼下降 → 极限环”的趋势对照，不作严格的定量衰减率比较；③ 试验现象栏为现场定性记录（目视机体振动、听觉噪声及手持振感），定量结论以波形测量为准。
-
-稳定上界被框在 `0.07 < i* < 0.1`，且限幅从 4000 改到 10000 后整定窗口还会漂——这就是“固定参数不够、需要自适应 + 知道边界”的直接动机。
+1. **COAST ≠ 真实过流保护（OCP）**：SPI `COAST` 是干净、可重复、激励时刻与时长精确已知的**受控 Hi-Z 拓扑扰动基准**；真实 `SEN_OCP`/`nFAULT` 有去毛刺、CBC、`tRETRY` 与锁存状态机，只作条件性扩展验证，不是 P1/P2/P3 成立的必要条件。
+2. **`BKIN` 不天然等于 `COAST`**：引脚与桥臂状态受 `OISx/OISxN`、`OSSI/OSSR`、极性、6x/3x/1x PWM 模式、`MOE` 共同决定；未经验证的「6 路全低」禁止当作通用安全解锁状态。
+3. **SP 注入严禁进入闭环采样可信度实验**：`SEN_OCP` 比较器与 CSA 共用 `SPx`，注入会污染 `V_SPx−V_SNx` 制造假电流。SP 注入只允许用于开环/不接闭环的驱动器保护状态机表征。
+4. **Hi-Z 下严禁 `i_c = −(i_a + i_b)` 第三相重构**：负半周电流经上管体二极管流向母线、绕过低边分流电阻，三相估计之和不为零。同时负半周向母线泵能可能抬升 `V_DC`（电源不能吸收回馈电流时须监控母线电压）。
+5. **不使用功能安全话术**：不提 *STO / SIL / ASIL* 或 IEC 61800-5-2 / ISO 26262 合规，不跟硬件比较器拼关断速度。统一术语：*PWM interruption / bridge-state override / current measurement validity / bumpless recovery*。
+6. **不冒充首创、不外推过度**：正常 SVPWM 下的低边窗口管理与无效通道重构在 ST MCSDK / TI InstaSPIN 中已成熟，本文不重复发明；24 V 小功率三低边台架的超调安培数与整定毫秒数只对实测平台与运行点负责，跨工况用 `λ`、`γ` 辅助讨论。
+7. **版权边界**：本仓库不含任何 RoboVigor 战队内部代码；`mcu/` 中 `Core/` 与 `Drivers/` 为 ST 官方 CubeMX/HAL/CMSIS 生成与分发文件，`User/` 为本人自写代码。
 
 ---
 
-## 边界与限制（如实写）
+## 8. 仓库结构与历史说明
 
-- 仿真 Level 1 用的是电压源对象近似 `1/(0.001s+2)`，不含磁饱和/温升的真实物理模型，失配靠改 R/L 数值模拟
-- 量化误差预算只做了 12-bit ADC/PWM 的静态模型，未含真实采样保持电路噪声
-- 底盘的实测是速度环（1 kHz、下层有 C620 电流环），不能数值对照，只作为定性动机
-- 本项目不开源任何 RoboVigor 战队内部代码；`mcu/` 仅含 CubeMX 生成的 ST 官方 HAL + CMSIS 驱动和本人自写的应用层
+```
+simulation/            P1 分段续流参考仿真脚本、C/Python 对拍脚本、结果 CSV/JSON 与 SVG 图
+mcu/                   CubeMX + HAL 工程（当前 .ioc 为 F427IIH6 迁移前骨架；User/control 与 service 平台无关可复用）
+host/                  PySide6 桌面上位机 v0.4.4（源码、构建脚本与使用说明）
+hardware/              P1 目标硬件 BOM、选型核查与安全说明（尚未采购搭建）
+docs/                  架构图脚本与 SVG、理论/实验设计文档、按校历的路线图
+```
+
+**历史一行说明**：2026-12-23 至 2026-12-27 本仓库曾按「STM32F427 + Gowin GW2A-18 异构平台自标定/自适应/自验证电流环」方向建设；经文献与实验风险复核，自 2027-01-01 起方向收敛为上述 P1 主题，FPGA、`algo/` 自标定桩、`bsp_can`（C620）与早期 Level 1 频响仿真文件已移除。早期实现可从 git 历史（如标签 `host-v0.4.4`、commit `1d6a563`）查阅，仓库不做 force-push 改写历史。

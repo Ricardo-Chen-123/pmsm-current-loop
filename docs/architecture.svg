@@ -1,50 +1,103 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="620" viewBox="0 0 1300 620">
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="830" viewBox="0 0 1360 830">
 <defs>
 <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
 <marker id="arg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
 </defs>
-<rect width="1300" height="620" fill="#ffffff"/>
-<rect x="36" y="50" width="520" height="380" rx="14" fill="#f5f9ff" stroke="#93c5fd" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="56" y="78" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15.5" font-weight="700" fill="#1e293b">STM32F427 · 智能层（标定 / 自适应 / 自验证）</text>
-<rect x="704" y="50" width="544" height="380" rx="14" fill="#f4fbf6" stroke="#86efac" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="724" y="78" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15.5" font-weight="700" fill="#1e293b">GW2A-18 · 硬实时层（Clarke/Park · 电流 PI · SVPWM）</text>
-<rect x="62" y="96" width="224" height="64" rx="9" fill="#e0efff" stroke="#3b82f6" stroke-width="1.8"/>
-<text x="174.0" y="125.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">标定</text>
-<text x="174.0" y="147.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">ADC 偏置/增益 · 电角度零点</text>
-<rect x="62" y="196" width="224" height="64" rx="9" fill="#e0efff" stroke="#3b82f6" stroke-width="1.8"/>
-<text x="174.0" y="225.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">参数地图</text>
-<text x="174.0" y="247.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">R(T) · Ld,Lq(I) · ψ</text>
-<rect x="62" y="296" width="224" height="64" rx="9" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.8"/>
-<text x="174.0" y="325.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">增益调度 / 自适应</text>
-<text x="174.0" y="347.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">在线写 Kp、Ki</text>
-<rect x="344" y="196" width="192" height="64" rx="9" fill="#eef6ff" stroke="#3b82f6" stroke-width="1.8"/>
-<text x="440.0" y="225.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">自验证</text>
-<text x="440.0" y="247.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">d 轴正弦注入 + DFT</text>
-<rect x="344" y="296" width="192" height="64" rx="9" fill="#eef6ff" stroke="#3b82f6" stroke-width="1.8"/>
-<text x="440.0" y="325.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">误差预算</text>
-<text x="440.0" y="347.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">带宽 / PM / 延迟报告</text>
-<path d="M174,160 L174,194" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<path d="M174,260 L174,294" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<path d="M440,260 L440,294" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="724" y="96" width="504" height="64" rx="9" fill="#e3f8ea" stroke="#16a34a" stroke-width="1.8"/>
-<text x="976.0" y="125.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">AD7606 接口</text>
-<text x="976.0" y="147.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">8ch 16-bit 同步采样：ia、ib、母线电压</text>
-<rect x="724" y="196" width="504" height="72" rx="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/>
-<text x="976.0" y="238.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16.5" font-weight="600" fill="#0f172a">Clarke / Park · 电流 PI · 反 Park / SVPWM</text>
-<rect x="724" y="304" width="504" height="64" rx="9" fill="#e3f8ea" stroke="#16a34a" stroke-width="1.8"/>
-<text x="976.0" y="333.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">互补 PWM + 死区</text>
-<text x="976.0" y="355.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">逐周期过流保护 · 延迟计数</text>
-<path d="M976,160 L976,194" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<path d="M976,268 L976,302" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<path d="M110,360 L110,452 L630,452 L630,250 L722,250" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="352" y="443" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.8" fill="#475569">SPI/UART 双向：Kp、Ki、id/iq 给定与 ψ 下行 ｜ 遥测、故障状态上行</text>
-<path d="M724,122 L666,122 L666,220 L538,220" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arg)"/>
-<text x="682" y="176" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#475569" transform="rotate(-90 682 176)">采样值 / 延迟计数</text>
-<rect x="866" y="508" width="220" height="64" rx="9" fill="#fff7ed" stroke="#f59e0b" stroke-width="1.8"/>
-<text x="976.0" y="537.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="17" font-weight="600" fill="#0f172a">PMSM + 磁编码器</text>
-<text x="976.0" y="559.0" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#334155">云台电机（被控对象）</text>
-<path d="M976,368 L976,506" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="988" y="425" text-anchor="start" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#475569">三相 PWM</text>
-<path d="M1086,540 L1250,540 L1250,130 L1230,130" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="1264" y="340" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12.5" fill="#475569" transform="rotate(-90 1264 340)">电流 / 角度反馈</text>
+<rect width="1360" height="830" fill="#ffffff"/>
+<text x="680.0" y="32" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="21" font-weight="700" fill="#0f172a">P1 系统架构：PWM 中断态三低边采样映射与 FOC 无扰恢复</text>
+<text x="680.0" y="56" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="13" font-weight="400" fill="#475569">目标平台：Nucleo-G474RE + DRV8323S/RS（SPI 6x PWM）三低边功率级　｜　无 FPGA、无外部 AD7606</text>
+<rect x="18" y="74" width="1324" height="382" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="36" y="100" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="700" fill="#1e293b">信号链与中断路径（虚线 = 触发 / 状态反馈）</text>
+<rect x="40" y="138" width="200" height="104" rx="9" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+<text x="140.0" y="163" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#0f172a">MCU 电流环控制层</text>
+<text x="140.0" y="183" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">Clarke/Park → PI (d,q)</text>
+<text x="140.0" y="200" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">策略 A/B/C/D + 圆限幅</text>
+<text x="140.0" y="217" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">SVPWM</text>
+<rect x="310" y="138" width="215" height="104" rx="9" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+<text x="417.5" y="163" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#0f172a">定时器与 Break 通路</text>
+<text x="417.5" y="183" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">TIM1 CHx/CHxN 互补 PWM</text>
+<text x="417.5" y="200" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">BKIN 清 MOE（AOE=0）</text>
+<text x="417.5" y="217" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">OIS/OSSI 决定空闲电平</text>
+<rect x="575" y="138" width="215" height="104" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8"/>
+<text x="682.5" y="163" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#0f172a">智能栅极驱动器</text>
+<text x="682.5" y="183" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">DRV8323S/RS SPI 版</text>
+<text x="682.5" y="200" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">6x PWM 模式、死区、CSA</text>
+<text x="682.5" y="217" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">SPI COAST → 六管 Hi-Z</text>
+<rect x="845" y="138" width="215" height="104" rx="9" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+<text x="952.5" y="163" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="14" font-weight="600" fill="#0f172a">三相逆变桥 + 分流电阻</text>
+<text x="952.5" y="183" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">6 x MOSFET + 体二极管</text>
+<text x="952.5" y="200" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">3 路低边 R_sh（约 7 mΩ）</text>
+<text x="952.5" y="217" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">SOx = VREF/2 − G·Rsh·i_sh</text>
+<rect x="1110" y="138" width="210" height="104" rx="9" fill="#fdf4ff" stroke="#c026d3" stroke-width="1.8"/>
+<text x="1215.0" y="163" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#0f172a">PMSM + 编码器</text>
+<text x="1215.0" y="183" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">24 V 级小功率电机</text>
+<text x="1215.0" y="200" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">输出 Rs, Ls, ψf 与反电势</text>
+<text x="1215.0" y="217" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">编码器给出 θe 与 ωe</text>
+<rect x="40" y="296" width="200" height="72" rx="9" fill="#ffffff" stroke="#94a3b8" stroke-width="1.8"/>
+<text x="140.0" y="321" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="600" fill="#0f172a">PC 上位机与采集脚本</text>
+<text x="140.0" y="341" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">参数下发 / 遥测 / 连发采集</text>
+<rect x="310" y="296" width="215" height="72" rx="9" fill="#ffffff" stroke="#64748b" stroke-width="1.8"/>
+<text x="417.5" y="321" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="14" font-weight="600" fill="#0f172a">G4 ADC 注入组 + DMA</text>
+<text x="417.5" y="341" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">TIM1 触发同步采样 SOx</text>
+<text x="417.5" y="358" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">记录 ADC 与积分器快照</text>
+<rect x="575" y="296" width="470" height="72" rx="9" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/>
+<text x="810.0" y="321" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="14" font-weight="600" fill="#0f172a">独立测量基准（不进入闭环）</text>
+<text x="810.0" y="341" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">电流探头测相电流真值 ＋ 高压差分探头测浮动节点电压</text>
+<path d="M240,180 L310,180" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="275" y="169" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#475569">vd/vq*</text>
+<path d="M525,180 L575,180" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="550" y="169" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#475569">PWM</text>
+<path d="M790,180 L845,180" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="817" y="169" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#475569">栅极</text>
+<path d="M1060,180 L1110,180" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1085" y="169" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#475569">三相</text>
+<path d="M495,110 L495,136" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arg)"/>
+<text x="504" y="124" text-anchor="start" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" font-weight="400" fill="#b91c1c">nFAULT / BKIN</text>
+<path d="M750,110 L750,136" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arg)"/>
+<text x="759" y="124" text-anchor="start" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" font-weight="400" fill="#b91c1c">SPI COAST</text>
+<path d="M950,242 L950,268 L418,268 L418,296" fill="none" stroke="#0369a1" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="690" y="260" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" font-weight="400" fill="#0369a1">SOx（三相低边模拟输出）</text>
+<path d="M310,330 L275,330 L275,202 L240,202" fill="none" stroke="#0369a1" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="275" y="248" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#0369a1">i_hat</text>
+<path d="M112,242 L112,296" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M148,296 L148,242" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="130" y="272" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="11.5" font-weight="400" fill="#475569">UART</text>
+<path d="M1215,242 L1215,396 L252,396 L252,224 L240,224" fill="none" stroke="#7e22ce" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="640" y="388" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" font-weight="400" fill="#7e22ce">编码器角度/速度反馈：θe（Park/SVPWM）与 ωe（观测器交叉耦合项）</text>
+<path d="M1060,224 L1090,224 L1090,424 L294,424 L294,212 L240,212" fill="none" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arg)"/>
+<text x="640" y="418" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" font-weight="400" fill="#b45309">实际桥拓扑反馈 bridge_mode：NORMAL / HIZ（Hi-Z 体二极管续流）/ LS_ON（三低边导通）</text>
+<rect x="18" y="474" width="870" height="340" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="36" y="500" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="700" fill="#1e293b">恢复策略对照（FocRecStrategy_t，由 FocCtrl_SetRecovery 选择）</text>
+<rect x="36" y="518" width="404" height="126" rx="9" fill="#fee2e2" stroke="#ef4444" stroke-width="1.8"/>
+<text x="238.0" y="543" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#0f172a">A：不冻结（基线）</text>
+<text x="238.0" y="563" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">中断期 PI 照常积分</text>
+<text x="238.0" y="580" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">暴露 windup 与失真反馈累积</text>
+<text x="238.0" y="597" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">恢复跳变含积分偏移 + Kp·e+</text>
+<rect x="456" y="518" width="404" height="126" rx="9" fill="#fef9c3" stroke="#eab308" stroke-width="1.8"/>
+<text x="658.0" y="543" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#0f172a">B：冻结积分器</text>
+<text x="658.0" y="563" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">中断期 I_d, I_q 保持不变</text>
+<text x="658.0" y="580" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">消除积分 windup</text>
+<text x="658.0" y="597" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">仍有恢复沿 Kp·e+ 比例电压突跳</text>
+<rect x="36" y="662" width="404" height="126" rx="9" fill="#e0f2fe" stroke="#0ea5e9" stroke-width="1.8"/>
+<text x="238.0" y="687" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#0f172a">C：冻结 + 参考斜坡</text>
+<text x="238.0" y="707" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">冻结积分器 + 恢复后 i_q* 斜坡</text>
+<text x="238.0" y="724" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">PI 跟踪斜坡给定正常积分</text>
+<text x="238.0" y="741" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">斜坡速率与恢复时间直接权衡</text>
+<rect x="456" y="662" width="404" height="126" rx="9" fill="#dcfce7" stroke="#22c55e" stroke-width="1.8"/>
+<text x="658.0" y="687" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="16" font-weight="600" fill="#0f172a">D：解析积分器预置</text>
+<text x="658.0" y="707" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">I_pre = sat(v_target) − Kp·e+</text>
+<text x="658.0" y="724" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">含圆限幅投影后无扰衔接</text>
+<text x="658.0" y="741" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">v_target 取中断前最后有效电压</text>
+<rect x="904" y="474" width="438" height="340" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7 5"/>
+<text x="922" y="500" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="15" font-weight="700" fill="#1e293b">模块二：拓扑感知开环电流观测器</text>
+<rect x="922" y="518" width="402" height="152" rx="9" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8"/>
+<text x="1123.0" y="543" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="14" font-weight="600" fill="#0f172a">不用最后命令电压冒充桥端电压</text>
+<text x="1123.0" y="563" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">HIZ：v_x = −V_F (i&gt;0) 或 V_DC+V_F (i&lt;0)</text>
+<text x="1123.0" y="580" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">LS_ON：v_x = −R_leg·i_x（正阻尼）</text>
+<text x="1123.0" y="597" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">10 子步（10 µs）按电流符号切换支路积分</text>
+<text x="1123.0" y="614" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">正常态锚定有效采样初值</text>
+<rect x="922" y="686" width="402" height="110" rx="9" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+<text x="1123.0" y="711" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="14" font-weight="600" fill="#0f172a">误差上界与定位纪律</text>
+<text x="1123.0" y="731" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">|e(t)| &lt;= |e0|e^(−Rt/L) + (D/R)(1−e^(−Rt/L))</text>
+<text x="1123.0" y="748" text-anchor="middle" font-family="'Microsoft YaHei','Segoe UI',Arial,sans-serif" font-size="12" fill="#334155">默认只监测对照、不接管闭环反馈</text>
 </svg>

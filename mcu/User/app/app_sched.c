@@ -3,8 +3,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "algo_adaptive.h"
-#include "algo_selftest.h"
 #include "app_sm.h"
 #include "hal_time.h"
 #include "srv_param.h"
@@ -18,16 +16,9 @@ typedef struct
     AppTaskFn_t fn;
 } AppTask_t;
 
-static void app_task_adaptive(void)
-{
-    AlgoAdaptive_Tick(SrvParam_GetActive());
-}
-
 static AppTask_t s_tasks[] =
 {
-    { 1u,   0u, App_Sm_Tick1ms },
-    { 100u, 0u, app_task_adaptive },
-    { 100u, 0u, AlgoSelfTest_Tick }
+    { 1u,   0u, App_Sm_Tick1ms }
 };
 
 void App_Sched_Init(void)
