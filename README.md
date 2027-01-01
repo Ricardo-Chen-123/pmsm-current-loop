@@ -1,7 +1,15 @@
-# PMSM Current Loop · MCU + FPGA
+# PMSM Current Loop · 电流测量有效性与 FOC 无扰恢复
 
-**Self-commissioning, adaptive, and self-validating current control for a PMSM drive on a heterogeneous STM32F427 + Gowin GW2A-18 platform.**
-异构 MCU+FPGA 平台上的自标定、自适应与自验证 PMSM 电流环（本科毕业设计，进行中）。
+**Current Measurement Validity and Bumpless FOC Recovery Following PWM Interruption in a Three-Shunt PMSM Drive.**
+三相 PMSM 驱动系统 PWM 中断期间的电流测量有效性与 FOC 无扰恢复研究（本科毕业设计方向，2027-01-01 起）。
+
+> **方向更新说明（2027-01-01，当前有效口径）**
+> 本仓库早期（2026-12-23 至 12-27）围绕「STM32F427 + Gowin GW2A-18 异构平台上的自标定、自适应与自验证电流环」展开。经文献与实验风险复核，毕设主方向正式调整为：**PWM 中断（TIM1 `BKIN` / 驱动器 `COAST`）与栅极保护介入期间的三低边电流测量有效性，以及电流环无扰恢复**。
+> - **目标实验平台**：主控转向 **Nucleo-G474RE**（TIM1 互补 PWM、`BKIN`/`AOE`/`OIS`、定时器触发注入组 ADC），功率级转向 **TI DRV8323S/RS SPI 版三低边分流驱动板**（排除固定重试的 H 硬件版）。
+> - **已停止的早期计划**：FPGA PL 电流环（GW2A-18）、AD7606 外置采样、在线参数地图 R(T)/L(I)/ψ 与自适应增益主线不再作为毕设内容；`fpga/`、`hardware/` 中原规划仅作历史记录保留（尚未写 RTL / 画板），F427 工程保留在仓库与 git 历史中作底层实践记录。
+> - **继续复用的代码资产**：`mcu/User/control/`（FOC 数学层与 PI 骨架）、`mcu/User/service/`（串口命令 / JustFloat 遥测 / 快照缓冲）、`mcu/tests/`（PC 端 `zig cc` 单测框架）与 `host/`（PySide6 波形上位机 v0.4.4）。代码迁移将在 G4 平台到位后按最小改动进行。
+> - **当前阶段重点**：先用分段开关状态 Simulink 模型（含反电势、体二极管压降与低边分流半波映射）推导中断期积分器偏移与 Bumpless 积分器预置策略（对照不冻结 / 冻结 / 参考斜坡），并配合测量不确定度预算设计可重复对照实验（单组稳态连续触发 n≥10）。
+> - 下方「为什么做这个」「模块进度」「已完成的核心结果（仿真 Level 1）」保留 **2026-12 早期探索阶段的历史记录**；其中的 FPGA / AD7606 / 参数地图等待办状态不再代表当前执行计划。
 
 > 本仓库按模块组织，一边做一边公开：每个模块一个目录，做完了就更新状态。
 > 前置工作（自写 STM32F427 麦轮底盘速度环）：[stm32-chassis-control](https://github.com/Ricardo-Chen-123/stm32-chassis-control)
@@ -9,6 +17,8 @@
 ---
 
 ## 为什么做这个
+
+> 注：本节记录早期（2026-12-23 版）自标定/自适应选题的动机，现行研究问题见上方「方向更新说明」。
 
 把 FOC 电流环的 PI 参数手调出来不难，难的是回答三个问题：
 
@@ -32,7 +42,7 @@
 
 ---
 
-## 模块进度
+## 模块进度（早期计划快照，状态口径以顶部方向更新说明为准）
 
 | # | 模块 | 目录 | 状态 |
 |---|---|---|---|
